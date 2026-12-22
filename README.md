@@ -14,7 +14,7 @@ Firebase 콘솔 → Firestore Database → **규칙** 탭 → 내용을 모두 �
 저장소 → Settings → Pages → Source: **Deploy from a branch**, Branch: **main** / **(root)** → Save.
 1~2분 뒤 위 주소가 열립니다.
 
-## 진행 단계
+## 진행 단계 (자세한 사양은 SPEC.md)
 1. [x] 구글 로그인, 저장/읽기 확인 화면
 2. [ ] 운동 기록
 3. [ ] 식단 기록
