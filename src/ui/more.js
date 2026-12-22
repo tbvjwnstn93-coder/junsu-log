@@ -1,0 +1,128 @@
+import { html, useMemo, useRef, useState } from '../../vendor/preact.js';
+import { applyMany, catalog, days, history, progress, routines, saved, settings, saveSettings, status } from '../data/store.js';
+import { makeBackup, mergePlan, readBundle } from '../lib/bundle.js';
+import { shortDate, longDate, todayKey } from '../lib/dates.js';
+import { MUSCLES, toneOf } from '../lib/muscles.js';
+import { filterExercises, rankExercises } from '../lib/search.js';
+import { newKey } from '../lib/workout.js';
+import { closeAll, closeSheet, demo, openSheet, say, tab, user } from './state.js';
+import { Icon } from './icons.js';
+import { Chip, ChipRow, Field, Select, Sheet, Sticker, SureButton, Toggle, cx } from './bits.js';
+import { VERSION } from '../version.js';
+
+export function MoreTab({ onSignOut }) {
+  const s = settings.value, p = progress.value, st = status.value, n = Object.keys(catalog.value).length;
+  const Row = ({ icon, title, sub, onClick }) => html`<button class="menu-row tall" onClick=${onClick}><${Icon} name=${icon} /><span><b>${title}</b>${sub && html`<small>${sub}</small>`}</span><${Icon} name="right" size=${20} /></button>`;
+  return html`<div class="more">
+    <h1 class="page-title">더보기</h1>
+    <section class="group"><h2>기록</h2>
+      <${Row} icon="upload" title="기록 가져오기" sub="토마토팜 파일, 이 앱의 백업 파일" onClick=${() => openSheet('import')} />
+      <${Row} icon="download" title="백업 파일 받기" sub=${`운동 ${p.workouts}일, 종목 ${n}개`} onClick=${backup} />
+    </section>
+    <section class="group"><h2>운동</h2>
+      <${Row} icon="list" title="내 종목" sub="이름, 부위, 중량 기준 고치기" onClick=${() => openSheet('catalog')} />
+      <${Row} icon="pin" title="헬스장" sub=${s.gyms.filter(g => !g.off).map(g => g.short || g.name).join(', ') || '아직 없어요'} onClick=${() => openSheet('gyms')} />
+      <${Row} icon="chart" title="주간 목표 세트" sub=${s.goals.map(g => g.label).join(' / ')} onClick=${() => openSheet('goals')} />
+      <div class="menu-row tall"><${Icon} name="history" /><span><b>기본 쉬는 시간</b><small>종목마다 따로 정할 수도 있어요</small></span><${Select} label="기본 쉬는 시간" value=${String(s.rest)} options=${[['0', '타이머 끄기'], ['60', '1분'], ['90', '1분 30초'], ['120', '2분'], ['150', '2분 30초'], ['180', '3분'], ['240', '4분']]} onChange=${v => saveSettings({ rest: Number(v ?? 0) })} /></div>
+      <div class="menu-row tall"><${Icon} name="calendar" /><span><b>한 주의 시작</b></span><${Select} label="한 주의 시작" value=${String(s.weekStart)} options=${[['0', '일요일'], ['1', '월요일']]} onChange=${v => saveSettings({ weekStart: Number(v ?? 0) })} /></div>
+      <${Toggle} label="쉬는 시간 끝나면 소리" help="아이폰은 무음 모드에서 소리가 안 나요" checked=${s.sound} onChange=${v => saveSettings({ sound: v })} />
+      <${Toggle} label="쉬는 동안 화면 켜 두기" help="화면이 꺼지면 소리도 못 내서, 켜 두는 게 좋아요" checked=${s.awake} onChange=${v => saveSettings({ awake: v })} />
+    </section>
+    <section class="group"><h2>트레이닝 로그</h2>
+      <${Field} label="트레이닝 로그 주소" help="적어 두면 글을 복사한 뒤 바로 열 수 있어요."><input type="url" inputmode="url" placeholder="https://" value=${s.logUrl} onChange=${e => { const v = e.currentTarget.value.trim(); if (v && !/^https:\/\//.test(v)) { say('https://로 시작하는 주소를 적어 주세요'); return; } saveSettings({ logUrl: v }); say(v ? '저장했어요' : '지웠어요'); }} /><//>
+    </section>
+    <section class="group"><h2>계정</h2>
+      <p class="account">${demo.value ? '로그인 없이 둘러보는 중이에요. 기록은 이 기기에만 남아요.' : html`<b>${user.value?.displayName || '나'}</b><br /><small>${user.value?.email ?? ''}</small>`}</p>
+      ${!demo.value && html`<p class="quiet">${st.error ? `서버 연결에 문제가 있어요 (${st.error}). 기록은 이 기기에 남아 있어요.` : !st.online ? '지금은 서버와 끊겨 있어요. 적은 것은 이 기기에 남아 있고, 연결되면 올라가요.' : st.pending || st.queued ? '서버에 올리는 중이에요.' : '모든 기록이 서버에 저장돼 있어요.'}</p>`}
+      <${SureButton} cls="btn ghost" ask=${demo.value ? '한 번 더 누르면 나가요' : '한 번 더 누르면 로그아웃해요'} onSure=${onSignOut}>${demo.value ? '둘러보기 끝내기' : '로그아웃'}<//>
+    </section>
+    <p class="quiet ver">버전 ${VERSION}</p>
+  </div>`;
+}
+
+async function backup() {
+  const data = makeBackup({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value });
+  const file = new File([JSON.stringify(data)], `junsu-log-${todayKey()}.json`, { type: 'application/json' });
+  try {
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
+  } catch (e) { if (e?.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  say('백업 파일을 받았어요');
+}
+
+// ── 가져오기 ─────────────────────────────────────
+
+export function ImportSheet() {
+  const [state, setState] = useState({ step: 'pick' }), [over, setOver] = useState(false), input = useRef(null);
+  const read = async file => {
+    if (!file) return;
+    setState({ step: 'busy' });
+    await new Promise(r => setTimeout(r, 60)); // '읽는 중'을 먼저 그린다
+    try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text())) }); }
+    catch (e) { setState({ step: 'pick', error: e instanceof SyntaxError ? '파일이 깨졌거나 JSON 파일이 아니에요.' : e.message }); }
+  };
+  const plan = useMemo(() => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over }), [state.bundle, over]);
+  const run = () => { applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
+  if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="steam" size=${140} /><p>파일을 읽는 중이에요</p></div><//>`;
+  if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>떡짐 가 보기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡짐에도 회원이 늘었어요.</p></div><//>`;
+  if (state.step === 'check') {
+    const { report: r } = state.bundle, add = Object.keys(plan.days).length;
+    return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!add && !Object.keys(plan.catalog).length} onClick=${run}>${add}일 가져오기</button>`}>
+      <dl class="facts"><div><dt>파일</dt><dd>${state.bundle.from === 'tomatofarm' ? '토마토팜 기록' : '이 앱의 백업'}</dd></div><div><dt>기간</dt><dd>${r.from ? `${longDate(r.from)} ~ ${longDate(r.to)}` : '없음'}</dd></div><div><dt>운동한 날</dt><dd>${r.days}일</dd></div><div><dt>세트</dt><dd>${r.sets.toLocaleString()}세트</dd></div><div><dt>새 종목</dt><dd>${Object.keys(plan.catalog).length}개</dd></div></dl>
+      ${plan.skipped.length > 0 && html`<p class="note-box">이미 기록이 있는 날 ${plan.skipped.length}일은 건너뛰어요. (${plan.skipped.slice(0, 5).map(shortDate).join(', ')}${plan.skipped.length > 5 ? ' 등' : ''})</p>`}
+      ${(plan.skipped.length > 0 || over) && html`<${Toggle} label="있던 기록을 파일로 덮어쓰기" help="백업으로 되돌릴 때만 켜세요" checked=${over} onChange=${setOver} />`}
+      ${r.unnamed.length > 0 && html`<p class="note-box">이름이 빠진 종목 ${r.unnamed.length}개는 '${r.unnamed[0]}'처럼 넣어 둬요. 나중에 내 종목에서 고칠 수 있어요.</p>`}
+      <button class="btn ghost" onClick=${() => setState({ step: 'pick' })}>다른 파일 고르기</button>
+    <//>`;
+  }
+  return html`<${Sheet} title="기록 가져오기" sub="토마토팜 통계 화면에서 내려받은 파일이나, 이 앱에서 받은 백업 파일을 골라 주세요.">
+    <input ref=${input} type="file" accept=".json,application/json" class="hidden" aria-label="기록 파일" onChange=${e => read(e.currentTarget.files?.[0])} />
+    ${state.error && html`<p class="note-box bad" role="alert">${state.error}</p>`}
+    <button class="btn primary wide" onClick=${() => input.current?.click()}><${Icon} name="upload" /> 파일 고르기</button>
+    <p class="quiet">이미 기록이 있는 날은 건드리지 않아요. 여러 번 가져와도 겹치지 않아요.</p>
+  <//>`;
+}
+
+// ── 주간 목표 ─────────────────────────────────────
+
+export function GoalsSheet() {
+  const [goals, setGoals] = useState(settings.value.goals);
+  const put = (i, patch) => setGoals(goals.map((g, j) => (j === i ? { ...g, ...patch } : g)));
+  const all = MUSCLES.filter(m => m.id !== '유산소').flatMap(m => m.subs.map(s => [s, m.tone]));
+  return html`<${Sheet} full title="주간 목표 세트" sub="떡짐과 달력에서 이번 주에 얼마나 채웠는지 보여 줘요." foot=${html`<button class="btn primary wide" onClick=${() => { saveSettings({ goals: goals.filter(g => g.subs.length && g.label.trim()) }); say('저장했어요'); closeSheet(); }}>저장하기</button>`}>
+    ${goals.map((g, i) => html`<section class="goal-edit" key=${g.id}>
+      <div class="row"><input class="grow" aria-label="목표 이름" value=${g.label} maxlength="20" onInput=${e => put(i, { label: e.currentTarget.value })} /><button class="icon-btn" aria-label=${`${g.label} 목표 지우기`} onClick=${() => setGoals(goals.filter((_, j) => j !== i))}><${Icon} name="trash" size=${20} /></button></div>
+      <div class="wrap">${all.map(([s, tone]) => html`<${Chip} tone=${tone} on=${g.subs.includes(s)} onClick=${() => put(i, { subs: g.subs.includes(s) ? g.subs.filter(x => x !== s) : [...g.subs, s] })}>${s}<//>`)}</div>
+      <div class="two"><${Field} label="최소 세트"><input type="number" inputmode="numeric" min="0" max="60" value=${g.min} onInput=${e => put(i, { min: Math.max(0, Number(e.currentTarget.value) || 0) })} /><//><${Field} label="최대 세트"><input type="number" inputmode="numeric" min="1" max="60" value=${g.max} onInput=${e => put(i, { max: Math.max(1, Number(e.currentTarget.value) || 1) })} /><//></div>
+    </section>`)}
+    <button class="btn wide" onClick=${() => setGoals([...goals, { id: newKey(), label: '새 목표', subs: [], min: 8, max: 16 }])}><${Icon} name="plus" /> 목표 추가</button>
+  <//>`;
+}
+
+// ── 헬스장 관리 ───────────────────────────────────
+
+export function GymsSheet() {
+  const [name, setName] = useState('');
+  const put = (id, patch) => saveSettings({ gyms: settings.value.gyms.map(g => (g.id === id ? { ...g, ...patch } : g)) });
+  return html`<${Sheet} full title="헬스장" sub="안 다니게 된 곳은 숨기면 돼요. 지난 기록은 그대로 남아요.">
+    <ul class="cards">${settings.value.gyms.map(g => html`<li key=${g.id} class=${cx('gym-edit', g.off && 'off')}><div class="two"><${Field} label="이름"><input value=${g.name} maxlength="30" onChange=${e => e.currentTarget.value.trim() && put(g.id, { name: e.currentTarget.value.trim() })} /><//><${Field} label="짧은 이름"><input value=${g.short ?? ''} maxlength="10" placeholder=${g.name.slice(0, 6)} onChange=${e => put(g.id, { short: e.currentTarget.value.trim() })} /><//></div><button class="btn small" onClick=${() => put(g.id, { off: g.off ? 0 : 1 })}>${g.off ? '다시 보이기' : '숨기기'}</button></li>`)}</ul>
+    <form class="row" onSubmit=${e => { e.preventDefault(); if (!name.trim()) return; saveSettings({ gyms: [...settings.value.gyms, { id: `g_${newKey()}`, name: name.trim() }] }); setName(''); }}><input class="grow" aria-label="새 헬스장 이름" placeholder="새 헬스장 이름" value=${name} maxlength="30" onInput=${e => setName(e.currentTarget.value)} /><button class="btn" disabled=${!name.trim()}>추가</button></form>
+  <//>`;
+}
+
+// ── 내 종목 ──────────────────────────────────────
+
+export function CatalogSheet() {
+  const [q, setQ] = useState(''), [m, setM] = useState(null), [hidden, setHidden] = useState(false), [limit, setLimit] = useState(60);
+  const pool = Object.values(catalog.value).filter(ex => !!ex.off === hidden).map(ex => (hidden ? { ...ex, off: 0 } : ex));
+  const list = rankExercises(filterExercises(pool, { query: q, m }), history.value, null);
+  return html`<${Sheet} full title="내 종목" sub=${`${pool.length}개`}>
+    <div class="find"><div class="search"><${Icon} name="search" size=${20} /><input type="search" aria-label="종목 검색" placeholder="이름, 브랜드로 찾기" value=${q} onInput=${e => setQ(e.currentTarget.value)} /></div>
+    <${ChipRow} label="부위"><${Chip} on=${hidden} onClick=${() => setHidden(!hidden)}>숨긴 종목<//>${MUSCLES.map(x => html`<${Chip} tone=${x.tone} on=${m === x.id} onClick=${() => setM(m === x.id ? null : x.id)}>${x.id}<//>`)}<//></div>
+    <ul class="ex-list">${list.slice(0, limit).map(ex => html`<li class="ex-row" key=${ex.id} data-tone=${toneOf(ex.m)}><button class="ex-pick" onClick=${() => openSheet('exercise', { id: ex.id })}><i class="dot big"></i><span><b>${ex.name}</b><small>${ex.s ?? ex.m}, ${(history.value[ex.id] ?? []).length}번 기록</small></span><${Icon} name="right" size=${20} /></button></li>`)}</ul>
+    ${list.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 100)}>더 보기</button>`}
+    ${!hidden && html`<button class="btn wide" onClick=${() => openSheet('exercise', { draft: { name: q } })}><${Icon} name="plus" /> 새 종목 만들기</button>`}
+  <//>`;
+}
