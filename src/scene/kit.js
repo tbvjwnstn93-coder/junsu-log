@@ -82,13 +82,14 @@ export const place = (x, y, z, ry = 0) => new T.Matrix4().compose(V(x, y, z), ne
 const boxes = new Map();
 export function rbox(w, h, d, r = 0.06) {
   const key = [w, h, d, r].join();
-  if (!boxes.has(key)) boxes.set(key, new T.RoundedBoxGeometry(w, h, d, 3, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3)));
+  // 모서리가 작을수록 덜 쪼갠다. 멀리서 보면 차이가 없고 훨씬 가볍다.
+  if (!boxes.has(key)) boxes.set(key, new T.RoundedBoxGeometry(w, h, d, r > 0.065 ? 3 : r > 0.035 ? 2 : 1, Math.min(r, w / 2 - 1e-3, h / 2 - 1e-3, d / 2 - 1e-3)));
   return boxes.get(key);
 }
 export const tube = (r, h, seg = 14) => new T.CylinderGeometry(r, r, h, seg);
 // 테두리가 둥근 원판
-export function disc(r, h, bevel = 0.03, seg = 28) {
-  const b = Math.min(bevel, h / 2), pts = [[0, -h / 2], [r - b, -h / 2], [r - b * 0.3, -h / 2 + b * 0.3], [r, -h / 2 + b], [r, h / 2 - b], [r - b * 0.3, h / 2 - b * 0.3], [r - b, h / 2], [0, h / 2]];
+export function disc(r, h, bevel = 0.03, seg = 24) {
+  const b = Math.min(bevel, h / 2), pts = [[0, -h / 2], [r - b, -h / 2], [r, -h / 2 + b], [r, h / 2 - b], [r - b, h / 2], [0, h / 2]];
   return new T.LatheGeometry(pts.map(p => new T.Vector2(...p)), seg);
 }
 

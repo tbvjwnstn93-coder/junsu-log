@@ -16,7 +16,7 @@ export function mochi(color, { rim = 0.34, ...opt } = {}) {
 }
 
 const INK = '#2b1d18', CHEEK = '#f58ea6';
-const eyeMat = new T.MeshStandardMaterial({ color: INK, roughness: 0.22, metalness: 0 });
+const eyeMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0 });
 const faceMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
 const GRAIN = new T.SphereGeometry(1, 8, 6); GRAIN.scale(0.042, 0.016, 0.02);
 const CRUMB = new T.IcosahedronGeometry(0.026, 0);
@@ -31,16 +31,13 @@ const front = ([a, b, c, e1, e2], x, y) => {
 
 // 얼굴. mood: open 눈 뜬 얼굴 / smile 웃는 눈 / sleep 자는 눈 / wow 놀람 / firm 힘주는 얼굴
 function makeFace(at, { gap = 0.15, size = 1, mood = 'open', cheek = CHEEK, tilt = 0, ink = INK } = {}) {
-  const g = new T.Group(), b = new Batch(), eyes = new T.Group();
+  const g = new T.Group(), b = new Batch(), e = new Batch();
   const ball = new T.SphereGeometry(1, 14, 10), arc = (r, t, a) => new T.TorusGeometry(r, t, 7, 14, a);
   for (const s of [-1, 1]) {
     const x = s * gap, z = at(x, 0);
     if (mood === 'open' || mood === 'wow' || mood === 'firm') {
-      const e = new T.Mesh(ball, ink === INK ? eyeMat : clay(ink, { rough: 0.4 }));
-      e.scale.set(0.043 * size, 0.056 * size, 0.026 * size); e.position.set(x, 0, z + 0.004);
-      const w = new T.Mesh(ball, new T.MeshBasicMaterial({ color: '#ffffff' }));
-      w.scale.setScalar(0.32); w.position.set(-0.34, 0.42, 0.82); e.add(w);
-      eyes.add(e);
+      const [w, h, d] = [0.043 * size, 0.056 * size, 0.026 * size];
+      e.add(ball, ink, x, 0, z + 0.004, { s: [w, h, d] }).add(ball, ink === INK ? '#ffffff' : INK, x - w * 0.34, h * 0.42, z + 0.004 + d * 0.8, { s: [w * 0.32, h * 0.32, d * 0.32] });
       if (mood === 'firm') b.add(rbox(0.12 * size, 0.026 * size, 0.03, 0.01), ink, x, 0.092 * size, z + 0.004, { rz: s * 0.42 });
     } else {
       const up = mood === 'smile';
@@ -55,22 +52,22 @@ function makeFace(at, { gap = 0.15, size = 1, mood = 'open', cheek = CHEEK, tilt
   else if (mood === 'sleep') b.add(ball, '#7a2c36', 0, my, mz, { s: [0.018 * size, 0.016 * size, 0.01] });
   else if (mood === 'smile') { b.add(new T.CircleGeometry(0.058 * size, 18, Math.PI, Math.PI), '#7a2c36', 0, my + 0.018 * size, mz + 0.006); b.add(arc(0.058 * size, 0.0115 * size, Math.PI), ink, 0, my + 0.018 * size, mz + 0.004, { rz: Math.PI }); }
   else for (const s of [-1, 1]) b.add(arc(0.024 * size, 0.0105 * size, Math.PI), ink, s * 0.024 * size, my + 0.008, mz, { rz: Math.PI });
-  const mesh = new T.Mesh(T.mergeGeometries(b.parts), faceMat);
-  g.add(mesh, eyes); g.rotation.z = tilt;
-  g.userData.eyes = eyes;
+  g.add(new T.Mesh(T.mergeGeometries(b.parts), faceMat)); g.rotation.z = tilt;
+  if (e.parts.length) { g.userData.eyes = new T.Mesh(T.mergeGeometries(e.parts), eyeMat); g.add(g.userData.eyes); }
   return g;
 }
 
 // 팔. 어깨를 축으로 돌아간다. bulk가 커지면 어깨와 알통이 붙는다.
 function makeArm(side, mat, { len = 0.2, r = 0.072, bulk = 0 } = {}) {
-  const g = new T.Group(), up = new T.Mesh(new T.CapsuleGeometry(r * (1 + bulk * 0.3), len, 6, 14), mat);
-  up.position.y = -len / 2 - r * 0.4; up.castShadow = true; g.add(up);
-  const hand = new T.Mesh(new T.SphereGeometry(r * (1.12 + bulk * 0.22), 14, 10), mat); hand.position.y = -len - r * 0.55; hand.castShadow = true; g.add(hand);
+  const b = new Batch(), ball = new T.SphereGeometry(1, 18, 12);
+  b.add(new T.CapsuleGeometry(r * (1 + bulk * 0.3), len, 6, 14), '#fff', 0, -len / 2 - r * 0.4, 0);
+  b.add(ball, '#fff', 0, -len - r * 0.55, 0, { s: r * (1.12 + bulk * 0.22) });
   if (bulk > 0.15) {
-    const delt = new T.Mesh(new T.SphereGeometry(r * (1.1 + bulk * 0.95), 18, 12), mat); delt.scale.set(1, 0.94, 0.98); delt.castShadow = true; g.add(delt);
-    const bi = new T.Mesh(new T.SphereGeometry(r * (0.9 + bulk * 0.62), 16, 10), mat); bi.scale.set(0.96, 1.24, 1); bi.position.set(-side * r * 0.1, -len * 0.5, r * bulk * 0.42); g.add(bi);
+    const d = r * (1.1 + bulk * 0.95), k = r * (0.9 + bulk * 0.62);
+    b.add(ball, '#fff', 0, 0, 0, { s: [d, d * 0.94, d * 0.98] }).add(ball, '#fff', -side * r * 0.1, -len * 0.5, r * bulk * 0.42, { s: [k * 0.96, k * 1.24, k] });
   }
-  g.userData.hand = hand;
+  const g = new T.Mesh(T.mergeGeometries(b.parts), mat);
+  g.castShadow = true; g.userData.reach = len + r * 0.55;
   return g;
 }
 
@@ -83,7 +80,7 @@ function assemble({ shape, y, body, face, arms, legs, extra = [], armY, armX, ar
   const A = {};
   if (arms) [-1, 1].forEach((s, i) => { const a = arms[i]; a.position.set(s * armX, armY, armZ); a.rotation.z = s * spread; torso.add(a); A[s < 0 ? 'l' : 'r'] = a; });
   if (legs) root.add(legs);
-  root.userData = { torso, face, eyes: face?.userData.eyes, arms: A, h: y + shape[1] };
+  root.userData = { torso, face, eyes: face?.userData.eyes, arms: A, legs, h: y + shape[1], half: shape[0] };
   return root;
 }
 function feet(color, x = 0.17, r = 0.085, z = 0.03) {
@@ -168,7 +165,7 @@ const MAKERS = {
     body.add(crust(geo, 230, ['#ecca86', '#c89a4c', '#f3dba4'], rnd, { size: 0.72, skip: facePatch(0.02, 0.25, 0.13) }));
     const spill = new Batch(); // 바닥에 흘린 콩고물
     for (let i = 0; i < 26; i++) { const a = rnd() * 6.28, r = 0.3 + rnd() * 0.34; spill.add(CRUMB, rnd() < 0.5 ? '#e6c37e' : '#cfa156', Math.cos(a) * r, 0.012, Math.sin(a) * r, { s: 0.6 + rnd() * 0.7 }); }
-    const g = simple(S, 0.42, body, { mood, faceY: 0.03, limb: '#d3a95d' }); g.add(spill.mesh({ cast: false })); return g;
+    const g = simple(S, 0.42, body, { mood, faceY: 0.03, limb: '#d3a95d' }); g.userData.spill = spill.mesh({ cast: false }); g.add(g.userData.spill); return g;
   },
   kkultteok({ mood }) {
     const S = [0.37, 0.32, 0.36, 0.92, 1], geo = lump(...S, 40, 26), body = new T.Mesh(geo, mochi('#f4a3b8', { rough: 0.18, rim: 0.42 }));
@@ -303,7 +300,7 @@ export function blink(g, t, seed = 0) {
   const e = g.userData.eyes;
   if (!e) { g.userData.balls?.forEach((b, i) => blink(b, t, seed + i * 1.3)); return; }
   const k = (t + seed * 1.7) % (3.4 + (seed % 1.6)), shut = k < 0.13 ? Math.abs(k / 0.065 - 1) : 1;
-  e.children.forEach(o => { o.scale.y = 0.056 * (0.12 + 0.88 * shut); });
+  e.scale.y = 0.12 + 0.88 * shut;
 }
 
 // ── 운동 기구로 드는 물건 ──

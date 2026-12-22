@@ -36,6 +36,7 @@ function Scene({ p }) {
   const canvas = useRef(null), api = useRef(null);
   const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart);
+  const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
   const info = {
     stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, part: todayPart(),
     workouts: p.workouts, risen: p.risen, hour: new Date().getHours(), month: new Date().getMonth() + 1,
@@ -45,7 +46,7 @@ function Scene({ p }) {
     import('../scene/gym-scene.js').then(async m => {
       if (dead) return;
       api.current = await m.mountGym(canvas.current, info, {
-        onTap: hit => setBubble(hit && { ...hit, text: lineFor(hit, now, p), id: Date.now() }),
+        onTap: hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current.now, latest.current.p); setBubble({ ...hit, text, id: Date.now() }); },
         reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
       });
       if (dead) api.current?.stop(); else setState('ready');
