@@ -1,6 +1,6 @@
 // 인터넷이 없어도 열리게 앱 파일을 기기에 담아 둔다. 기록 자체는 여기서 다루지 않는다(Firestore와 기기 저장소가 맡는다).
 // VERSION과 FILES는 npm run release가 채운다. 손으로 고치지 않는다.
-const VERSION = '26.12.23-6fe49';
+const VERSION = '26.12.23-01201';
 const FILES = [
   './',
   'assets/fonts/NanumSquareRoundB.woff2',
@@ -47,11 +47,13 @@ const FILES = [
   'src/lib/dates.js',
   'src/lib/defaults.js',
   'src/lib/export-text.js',
+  'src/lib/finish.js',
   'src/lib/gym.js',
   'src/lib/history.js',
   'src/lib/muscles.js',
   'src/lib/records.js',
   'src/lib/search.js',
+  'src/lib/sessions.js',
   'src/lib/tomato-import.js',
   'src/lib/units.js',
   'src/lib/weekly.js',
@@ -63,8 +65,11 @@ const FILES = [
   'src/scene/stations.js',
   'src/scene/tteok.js',
   'src/ui/actions.js',
+  'src/ui/baked.js',
   'src/ui/bits.js',
   'src/ui/calendar.js',
+  'src/ui/cardio.js',
+  'src/ui/finish.js',
   'src/ui/gym-tab.js',
   'src/ui/icons.js',
   'src/ui/log.js',
@@ -75,6 +80,7 @@ const FILES = [
   'src/ui/sheets.js',
   'src/ui/state.js',
   'src/ui/timer.js',
+  'src/ui/trend.js',
   'style.css',
   'vendor/firebase.js',
   'vendor/preact.js',
