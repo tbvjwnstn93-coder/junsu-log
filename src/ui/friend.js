@@ -5,7 +5,7 @@ import { accept, board, cancel, cheer, invite, leave, link, login, needLogin, pe
 import { W } from './friend-words.js';
 import { GoalRow, PairWeek } from './pair.js';
 import { PAIR_MAX } from '../lib/pair.js';
-import { rani } from '../lib/gacha.js';
+import { SINCE, rani } from '../lib/gacha.js';
 import { openSheet, say } from './state.js';
 import { Icon } from './icons.js';
 import { Field, Sheet, SureButton, cx } from './bits.js';
@@ -15,7 +15,7 @@ const Pic = ({ name, size = 58 }) => html`<img src=${`assets/${name.startsWith('
 
 // 카드에 쓸 말. '며칠째 쉬었다' 같은 말은 하지 않는다.
 export function cardWords(v) {
-  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '', paid = v.week?.both.length ?? PAIR_MAX, r = v.brag && rani(v.brag);
+  const also = v.cheered ? ` ${W.cheerIn}도 왔어요.` : '', paid = v.week?.both.filter(d => d >= SINCE).length ?? PAIR_MAX, r = v.brag && rani(v.brag);
   if (v.theirs && v.me) return { pic: W.picBoth, title: '오늘 둘 다 했어요!', sub: `${josa(v.name, '은', '는')} ${partWords(v.theirs)}.${paid <= PAIR_MAX ? ' 뽑기권도 1장씩!' : also}` };
   if (v.theirs) return { pic: W.pic, title: `${v.name}, 오늘 ${partWords(v.theirs)} 했어요`, sub: paid < PAIR_MAX ? '나도 오늘 하면 둘 다 뽑기권 1장 더' : v.cheered ? `${W.visitIn()}. ${W.cheerIn}도 왔어요.` : W.visitIn() };
   if (r) return { pic: `rani-${r.id}`, title: `${josa(v.name, '이', '가')} ${josa(r.name, '을', '를')} 뽑았어요`, sub: `${'★'.repeat(r.star)}${also}` };

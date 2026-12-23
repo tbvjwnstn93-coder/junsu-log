@@ -14,7 +14,7 @@ import { dayMuscles, dayStats, hasWorkout, isDone, isTimedSet, matchesMode } fro
 import * as A from './actions.js';
 import { NextGift } from './gym-tab.js';
 import { goDraw } from './pair.js';
-import { CARDIO_MIN, PAY, WORK_SETS, careOf, payOf } from '../lib/gacha.js';
+import { CARDIO_MIN, PAY, SINCE, WORK_SETS, careOf, payOf } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { gymShort } from './log.js';
 import { GoalRows, PartBars } from './part-bars.js';
@@ -77,7 +77,7 @@ export function SummarySheet({ n = 1 }) {
 
 // ── 이날 기록으로 받은 뽑기권 ──
 function Earned({ day }) {
-  if (day.date !== today.value) return null;
+  if (day.date !== today.value || day.date < SINCE) return null;
   const c = careOf(day), n = payOf(c);
   const more = [!c.workout && `준비세트 빼고 ${Math.max(1, WORK_SETS - c.sets)}세트 더 하면 ${PAY.workout}장`, !c.cardio && `유산소 ${CARDIO_MIN}분이면 1장`].filter(Boolean).join(', ');
   return html`<button class="rani-row earned" onClick=${() => { closeAll(); goDraw(); }}><${Icon} name="ticket" size=${28} /><span><b>${n ? `오늘 뽑기권 ${n}장 받았어요` : '오늘 받은 뽑기권은 아직 없어요'}</b><small>${more || '오늘 받을 수 있는 건 다 받았어요'}</small></span><${Icon} name="right" size=${20} /></button>`;

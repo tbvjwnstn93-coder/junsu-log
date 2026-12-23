@@ -1,6 +1,7 @@
+import { seasonClaims } from '../lib/gacha.js';
 import { html, useEffect } from '../../vendor/preact.js';
 import { saveSettings, settings, status } from '../data/store.js';
-import { GOAL_MAX, GOAL_MIN, PAIR_MAX, doneDays, goalOf, newClaims } from '../lib/pair.js';
+import { GOAL_MAX, GOAL_MIN, PAIR_MAX, doneDays, goalOf } from '../lib/pair.js';
 import { board, link, setGoal, view } from './friend-link.js';
 import { W } from './friend-words.js';
 import { say, tab, today } from './state.js';
@@ -15,7 +16,7 @@ export function PairTickets() {
   useEffect(() => {
     const b = board.value, v = view.value;
     if (!link.value?.on || !b?.live || !v || !W.settled()) return;
-    const patch = newClaims({ done: doneDays(b, b.members.find(m => m !== v.other)), goal: goalOf(b), today: today.value, settings: settings.value }), n = Object.keys(patch).length;
+    const patch = seasonClaims({ done: doneDays(b, b.members.find(m => m !== v.other)), goal: goalOf(b), today: today.value, settings: settings.value }), n = Object.keys(patch).filter(k => k.startsWith('pair_')).length;
     if (!n) return;
     saveSettings(patch);
     say(`${v.name} 덕분에 뽑기권 ${n}장 더 받았어요`, { label: '뽑으러 가기', action: goDraw });
