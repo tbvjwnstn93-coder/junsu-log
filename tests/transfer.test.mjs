@@ -79,3 +79,15 @@ test('가져올 때 이미 있는 날과 내가 고친 종목은 지킨다', () 
   assert.deepEqual(plan.settings, { gyms: [{ id: 'g1', name: '가' }, { id: 'g2', name: '다' }], sound: true });
   assert.equal(Object.keys(mergePlan(current, bundle, { overwrite: true }).days).length, 3);
 });
+
+test('백업에 누락된 뽑기 번호가 있으면 저장 전에 거절한다', () => {
+  const settings = { 'pull_v2_000000002_2026-12-24': [{ id: 'fox', at: '2026-12-24' }] };
+  assert.throws(() => readBundle(makeBackup({ days: {}, catalog: {}, routines: {}, settings })), /뽑기/);
+});
+
+test('덮어쓰기를 선택하지 않으면 같은 번호의 기존 라니를 유지하고 새 번호만 복원한다', () => {
+  const current = { days: {}, catalog: {}, routines: {}, settings: { 'pull_v2_000000001_2026-12-24': [{ id: 'fox', at: '2026-12-24' }] } };
+  const settings = { 'pull_v2_000000001_2026-12-23': [{ id: 'king', at: '2026-12-23' }], 'pull_v2_000000002_2026-12-24': [{ id: 'run', at: '2026-12-24' }] };
+  const incoming = readBundle(makeBackup({ ...current, settings }));
+  assert.deepEqual(mergePlan(current, incoming).settings, { 'pull_v2_000000002_2026-12-24': settings['pull_v2_000000002_2026-12-24'] });
+});

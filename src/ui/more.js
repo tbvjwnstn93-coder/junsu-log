@@ -92,8 +92,10 @@ export function ImportSheet() {
   if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>회원들 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡 회원도 늘었어요.</p></div><//>`;
   if (state.step === 'check') {
     const { report: r } = state.bundle, add = Object.keys(plan.days).length;
-    return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!add && !Object.keys(plan.catalog).length} onClick=${run}>${add}일 가져오기</button>`}>
+    const hasChanges = add || Object.keys(plan.catalog).length || Object.keys(plan.routines).length || Object.keys(plan.settings).length;
+    return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!hasChanges} onClick=${run}>${add ? `${add}일 가져오기` : '변경 사항 가져오기'}</button>`}>
       <dl class="facts"><div><dt>파일</dt><dd>${state.bundle.from === 'tomatofarm' ? '토마토팜 기록' : '이 앱의 백업'}</dd></div><div><dt>기간</dt><dd>${r.from ? `${longDate(r.from)} ~ ${longDate(r.to)}` : '없음'}</dd></div><div><dt>운동한 날</dt><dd>${r.days}일</dd></div><div><dt>세트</dt><dd>${r.sets.toLocaleString()}세트</dd></div><div><dt>새 종목</dt><dd>${Object.keys(plan.catalog).length}개</dd></div></dl>
+      ${!add && hasChanges && html`<p class="note-box">운동 기록은 그대로 두고 새 종목, 루틴 또는 뽑기 내역 등 달라진 설정만 가져와요.</p>`}
       ${plan.skipped.length > 0 && html`<p class="note-box">이미 기록이 있는 날 ${plan.skipped.length}일은 건너뛰어요. (${plan.skipped.slice(0, 5).map(shortDate).join(', ')}${plan.skipped.length > 5 ? ' 등' : ''})</p>`}
       ${(plan.skipped.length > 0 || over) && html`<${Toggle} label="있던 기록을 파일로 덮어쓰기" help="백업으로 되돌릴 때만 켜세요" checked=${over} onChange=${setOver} />`}
       ${r.unnamed.length > 0 && html`<p class="note-box">이름이 빠진 종목 ${r.unnamed.length}개는 '${r.unnamed[0]}'처럼 넣어 둬요. 나중에 내 종목에서 고칠 수 있어요.</p>`}

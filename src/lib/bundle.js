@@ -1,4 +1,5 @@
 import { convertTomato, TOMATO_SCHEMA } from './tomato-import.js';
+import { ticketNumber, validGameSettings } from './gacha.js';
 import { hasWorkout, isBlank } from './workout.js';
 
 export const BACKUP_SCHEMA = 'junsu-log.backup.v1';
@@ -16,6 +17,7 @@ export function readBundle(json) {
     return { from: 'tomatofarm', days, catalog, settings: {}, routines: {}, report };
   }
   if (json?.schema === BACKUP_SCHEMA && json.days && json.catalog) {
+    if (!validGameSettings(json.settings ?? {})) throw new Error('백업 파일의 뽑기 기록을 읽을 수 없어요. 다른 백업 파일을 골라 주세요.');
     const dates = Object.keys(json.days).filter(d => hasWorkout(json.days[d])).sort();
     const sets = dates.reduce((n, d) => n + json.days[d].items.reduce((a, it) => a + it.sets.filter(s => s.ok).length, 0), 0);
     return {
@@ -42,6 +44,11 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   const inGyms = bundle.settings?.gyms ?? [], myGyms = current.settings.gyms ?? [];
   const newGyms = inGyms.filter(g => !myGyms.some(x => x.id === g.id));
   if (newGyms.length) settings.gyms = [...myGyms, ...newGyms];
-  for (const [k, v] of Object.entries(bundle.settings ?? {})) if (k !== 'gyms' && k !== 'friend' && (overwrite || current.settings[k] === undefined)) settings[k] = v;
+  // 같은 번호의 뽑기는 날짜가 달라도 한 장이다. 기본 가져오기는 기존 결과를 유지한다.
+  const used = new Set(Object.keys(current.settings).map(ticketNumber).filter(Boolean));
+  for (const [k, v] of Object.entries(bundle.settings ?? {})) {
+    if (k === 'gyms' || k === 'friend' || (!overwrite && (current.settings[k] !== undefined || used.has(ticketNumber(k))))) continue;
+    settings[k] = v;
+  }
   return { days, catalog, routines, settings, skipped };
 }

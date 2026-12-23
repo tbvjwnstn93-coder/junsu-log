@@ -1,4 +1,4 @@
-import { weekStart } from './dates.js';
+import { isDateKey, weekStart } from './dates.js';
 
 // 친구와 함께 받는 뽑기권. 두 앱(준수 로그, 운동하라니)에 같은 파일이 있다. 한쪽을 고치면 다른 쪽도 같이 고친다.
 // 1) 같은 날 둘 다 운동하면 한 장씩. 한 주에 두 번까지.
@@ -10,9 +10,13 @@ export const goalOf = board => (Number.isInteger(board?.goal) ? Math.min(GOAL_MA
 const weekOf = date => weekStart(date, 0);      // 두 앱의 '한 주의 시작' 설정이 달라도 같은 주를 보게 늘 일요일부터 센다
 
 // done: { 날짜: { me, them } }
-export function doneDays(board, uid) {
+export function doneDays(board, uid, today) {
   const out = {};
-  for (const n of Object.values(board?.news ?? {})) if (n.kind === 'done') (out[n.date] ??= {})[n.uid === uid ? 'me' : 'them'] = 1;
+  for (const n of Object.values(board?.news ?? {})) {
+    if (n?.kind !== 'done' || !isDateKey(n.date) || (today && n.date > today)) continue;
+    if (!board.members?.includes(n.uid) || n.date < board.since) continue;
+    (out[n.date] ??= {})[n.uid === uid ? 'me' : 'them'] = 1;
+  }
   return out;
 }
 export function pairWeek(done, goal, date) {
@@ -26,12 +30,20 @@ export function pairWeek(done, goal, date) {
 }
 // 게시판을 보고 이번에 새로 받을 것. 설정에 그대로 저장하면 된다.
 export function newClaims({ done, goal, today, settings }) {
-  const patch = {}, dates = Object.keys(done).filter(d => d <= today);
+  const patch = {}, dates = Object.keys(done).filter(d => isDateKey(d) && d <= today);
+  const eligible = Object.fromEntries(dates.map(d => [d, done[d]]));
+  const claimed = {};
+  for (const [key, value] of Object.entries(settings)) {
+    const m = KEY.exec(key);
+    if (m?.[1] !== 'd' || value !== 1 || !isDateKey(m[2])) continue;
+    const week = weekOf(m[2]);
+    claimed[week] = (claimed[week] ?? 0) + 1;
+  }
   for (const week of new Set(dates.map(weekOf))) {
-    const w = pairWeek(Object.fromEntries(dates.map(d => [d, done[d]])), goal, week);
-    let room = PAIR_MAX - Object.keys(settings).filter(k => KEY.exec(k)?.[1] === 'd' && weekOf(k.slice(7)) === week).length;
-    for (const d of w.both) if (!settings[`pair_d_${d}`] && room-- > 0) patch[`pair_d_${d}`] = 1;
-    if (w.full && !settings[`pair_w_${week}`]) patch[`pair_w_${week}`] = 1;
+    const w = pairWeek(eligible, goal, week);
+    let room = PAIR_MAX - (claimed[week] ?? 0);
+    for (const d of w.both) if (settings[`pair_d_${d}`] !== 1 && room-- > 0) patch[`pair_d_${d}`] = 1;
+    if (w.full && settings[`pair_w_${week}`] !== 1) patch[`pair_w_${week}`] = 1;
   }
   return patch;
 }
@@ -39,8 +51,10 @@ export function newClaims({ done, goal, today, settings }) {
 export function pairCount(settings, didOn, today) {
   let n = 0; const days = {};
   for (const [k, v] of Object.entries(settings ?? {})) {
-    const m = KEY.exec(k); if (!m || v !== 1 || m[2] > today) continue;
-    if (m[1] === 'w') n++; else if (didOn(m[2])) days[weekOf(m[2])] = (days[weekOf(m[2])] ?? 0) + 1;
+    const m = KEY.exec(k); if (!m || v !== 1 || !isDateKey(m[2]) || m[2] > today) continue;
+    const week = weekOf(m[2]);
+    if (m[1] === 'w') { if (m[2] === week) n++; }
+    else if (didOn(m[2])) days[week] = (days[week] ?? 0) + 1;
   }
   return n + Object.values(days).reduce((a, x) => a + Math.min(PAIR_MAX, x), 0);
 }

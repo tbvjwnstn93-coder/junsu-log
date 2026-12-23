@@ -258,14 +258,15 @@ export function resolveConflict(date, keepMine) {
   if (keepMine) return send([date]); // 선택 이후 서버가 바뀌었으면 다시 비교한다.
 }
 
-export function receiveMeta(name, data) {
+export function receiveMeta(name, data, { partial = false } = {}) {
   const value = data ?? {};
   if (name === 'catalog' || name === 'routines') {
     const sig = name === 'catalog' ? catalog : routines;
     sig.value = value;
     if (waiting[name]) patchMap(sig, waiting[name]);
   }
-  if (name === 'settings') saved.value = { ...value, ...waiting.settings };
+  // 임시 설정에 빠진 뽑기 내역은 서버가 확인한 전체 설정이 올 때까지 유지한다.
+  if (name === 'settings') saved.value = { ...(partial && saved.value), ...value, ...waiting.settings };
   remember();
 }
 

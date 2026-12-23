@@ -40,3 +40,16 @@ test('함께 받은 뽑기권이 남은 장수에 더해지고 뽑기 기록은 
   assert.equal(ticketsOf({ [d(24)]: day(d(24)) }, game, undefined, d(25)), GIFT + 2); assert.equal(ticketsOf({}, game, undefined, d(25)), GIFT + 1);
   assert.equal(readGame({}).pair, undefined);
 });
+
+test('잘못된 보상 날짜나 주간 기준일은 집계하지 않고 정상 기록은 그대로 쓴다', () => {
+  const bad = { 'pair_d_2026-00-00': 1, 'pair_w_2026-02-30': 1, 'pair_w_2026-12-21': 1, 'pair_d_2026-12-22': 0 };
+  assert.equal(pairCount(bad, all, d(25)), 0);
+  assert.deepEqual(claim(board([22, 23].map(d), [22, 23].map(d)), bad), { 'pair_d_2026-12-22': 1, 'pair_d_2026-12-23': 1 });
+});
+
+test('주간 진행률에 잘못된 날짜와 아직 오지 않은 날을 포함하지 않는다', async () => {
+  const { readBoard } = await import('../src/lib/friend.js');
+  const b = { ...board([d(21), d(23), '2026-11-31'], [d(21), d(23), '2026-00-00']), names: {} };
+  assert.deepEqual(readBoard(b, 'A', d(22)).week.slots, ['me', 'them']);
+  assert.deepEqual(claim(b, {}, d(22)), { 'pair_d_2026-12-21': 1 });
+});

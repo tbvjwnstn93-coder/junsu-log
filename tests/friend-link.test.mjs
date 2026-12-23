@@ -286,3 +286,23 @@ test('기존 초대가 연결로 바뀌면 늦게 끝난 새 초대나 다른 �
     assert.equal(S.status.value.unsynced, 0);
   }
 });
+
+test('서버 확인 전 임시 설정으로 뽑기를 열거나 기존 추첨 기록을 지우지 않는다', t => {
+  setup(t);
+  const streams = {};
+  listen({ doc: path, collection: path, onSnapshot(ref, opts, send) {
+    streams[ref.split('/').at(-1)] = send;
+    return () => {};
+  } }, {}, 'first');
+  const key = 'pull_v2_000000001_2026-12-24', pull = [{ id: 'fox', at: '2026-12-24' }];
+  streams.settings(doc({ rest: 60 }, { fromCache: false, hasPendingWrites: true }));
+  assert.ok(!S.status.value.settled);
+  streams.settings(doc({ [key]: pull }));
+  assert.equal(S.status.value.settled, true);
+  streams.settings(doc({ rest: 90 }, { fromCache: true }));
+  assert.deepEqual(S.saved.value[key], pull);
+  streams.settings(doc({ rest: 90 }, { hasPendingWrites: true }));
+  assert.deepEqual(S.saved.value[key], pull);
+  streams.settings(doc({ rest: 90 }));
+  assert.equal(S.saved.value[key], undefined);
+});
