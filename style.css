@@ -114,10 +114,11 @@ button:disabled { opacity: .38; cursor: default; }
 .piece.on { box-shadow: 0 0 0 3px var(--c-deep), inset 0 -5px 0 rgb(0 0 0 / .06); } .piece.dough.on { background: #fff; color: var(--ink); }
 .piece:active { transform: scale(.95, .92); }
 .piece.add { color: var(--ink3); box-shadow: inset 0 0 0 2px var(--line); background: none; } .piece.add .i { width: 22px; }
-.kind { position: absolute; left: -3px; top: -6px; font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 7px; background: #5d4408; color: #fff3d4; }
+.kind { position: absolute; left: -3px; top: -10px; font-size: 11px; line-height: 18px; padding: 0 6px; border-radius: 7px; background: #5d4408; color: #fff3d4; }
 .risen { font: 400 11.5px/19px var(--display); background: var(--pink); color: #fff; border-radius: 8px; padding: 0 6px; flex: none; }
 .piece .risen { position: absolute; right: -4px; top: -8px; transform: rotate(7deg); box-shadow: 0 2px 0 #8f1f4a; }
 @keyframes cook { 0% { transform: scale(.86, .7); } 55% { transform: scale(1.06, 1.08); } 100% { transform: none; } }
+.piece:has(.kind) { padding-top: 11px; } .tray[style*='--n:5'] .load { font-size: 17px; } .tray[style*='--n:5'] .load small { font-size: 10px; }
 .next-up { margin-top: 12px; font-weight: 700; font-size: 14px; color: var(--ssuk-deep); background: var(--ssuk-soft); border-radius: 13px; padding: 10px 14px; width: 100%; text-align: left; }
 
 .panel { background: var(--c-soft); border-radius: 20px; margin: 13px -4px 0; padding: 8px 10px 10px; animation: rise .16s ease-out; }
@@ -135,7 +136,7 @@ button:disabled { opacity: .38; cursor: default; }
 .typing { box-shadow: inset 0 0 0 3px var(--c-deep); border-radius: 12px; }
 .shake { animation: shake .4s; } @keyframes shake { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
 .hint { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 13.5px; font-weight: 700; color: var(--ink2); padding: 9px 6px 0; } .hint .go { color: var(--pink); }
-.rir { margin-top: 10px; } .rir p { font-weight: 800; font-size: 15px; padding: 0 6px 6px; }
+.rir { margin-top: 10px; } .rir p { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 800; font-size: 15px; padding: 0 6px 6px; } .rir small { font-weight: 700; font-size: 12.5px; color: var(--c-deep); }
 .rir-keys { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 5px; }
 .rir-keys button { height: 50px; border-radius: 13px; background: #fff; font-weight: 800; font-size: 16px; letter-spacing: -.03em; box-shadow: 0 3px 0 color-mix(in srgb, var(--c) 72%, #fff); transition: transform .06s; }
 .rir-keys button:active { transform: translateY(2px); background: var(--c); } .rir-keys .on { background: var(--c-deep); color: #fff; }

@@ -67,6 +67,7 @@ function Login() {
     <p>헬스장에서 바로 적는 운동 기록.<br />휴대폰과 PC가 같은 기록을 봐요.</p>
     <button class="btn primary big" disabled=${busy.value} onClick=${go}>Google로 로그인</button>
     ${loginError.value && html`<p class="note-box bad" role="alert">${loginError.value}</p>`}
+    ${navigator.standalone && html`<p class="note-box">로그인 창을 닫아도 들어가지지 않으면 Safari에서 열어 주세요. 홈 화면에 다시 추가할 때 '웹 앱으로 열기'를 끄면 Safari로 열려요.</p>`}
     <button class="link" onClick=${() => startDemo()}>로그인 없이 둘러보기</button>
   </div>`;
 }

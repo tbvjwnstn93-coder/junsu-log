@@ -1,6 +1,6 @@
 import { html, useEffect, useRef, useState } from '../../vendor/preact.js';
 import { catalog, days, history } from '../data/store.js';
-import { num } from '../lib/units.js';
+import { num, stepWeight } from '../lib/units.js';
 import * as A from './actions.js';
 import { buzz, date, pad } from './state.js';
 import { Icon } from './icons.js';
@@ -54,7 +54,7 @@ function NumberPad({ p, s, ex }) {
     if (next.replace('.', '').length <= 5) write(next);
   };
   const back = () => { fresh.current = false; write(text.slice(0, -1)); };
-  const nudge = d => { fresh.current = true; write(num(Math.max(0, (Number(text) || 0) + d))); };
+  const nudge = dir => { fresh.current = true; const v = Number(text) || 0; write(num(p.kind === 'w' ? stepWeight(v, dir, ex?.step ?? 2.5, s.u) : Math.max(0, v + dir))); };
   useEffect(() => {
     const key = e => {
       if (/^[0-9.]$/.test(e.key)) type(e.key); else if (e.key === 'Backspace') back(); else if (e.key === 'Enter' || e.key === 'Escape') close(); else return;
@@ -75,8 +75,8 @@ function NumberPad({ p, s, ex }) {
     </div>
     ${recent.length > 0 && html`<div class="recent">${recent.map(w => html`<${Key} cls=${cx('pill', s.w === w && 'on')} onTap=${() => { fresh.current = true; write(num(w)); close(); }}>${num(w)}<//>`)}</div>`}
     <div class="num-grid">
-      ${['1', '2', '3'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 늘리기`} onTap=${() => nudge(p.kind === 'w' ? step : 1)}>+${num(p.kind === 'w' ? step : 1)}<//>
-      ${['4', '5', '6'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 줄이기`} onTap=${() => nudge(p.kind === 'w' ? -step : -1)}>-${num(p.kind === 'w' ? step : 1)}<//>
+      ${['1', '2', '3'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 늘리기`} onTap=${() => nudge(1)}>+${num(p.kind === 'w' ? step : 1)}<//>
+      ${['4', '5', '6'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}<${Key} cls="side" label=${`${step} 줄이기`} onTap=${() => nudge(-1)}>-${num(p.kind === 'w' ? step : 1)}<//>
       ${['7', '8', '9'].map(c => html`<${Key} onTap=${() => type(c)}>${c}<//>`)}${p.kind === 'w' ? html`<${Key} cls="side" onTap=${() => { A.setWeight(p.k, p.i, null); close(); }}>맨몸<//>` : html`<${Key} cls="side" onTap=${() => write('')}>지움<//>`}
       <${Key} onTap=${() => type('.')} label="소수점">.<//><${Key} onTap=${() => type('0')}>0<//><${Key} onTap=${back} label="한 글자 지우기"><${Icon} name="back" /><//><${Key} cls="side ok" onTap=${() => { if (p.kind === 'w' && !s.r) pad.value = { ...p, kind: 'r' }; else close(); }}>확인<//>
     </div>

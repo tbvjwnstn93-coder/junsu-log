@@ -216,3 +216,14 @@ test('떡짐은 운동한 날 수로만 자란다', () => {
   assert.equal(unlockedAt(5)[0].id, 'injeolmi');
   for (const list of [MEMBERS, GOODS, STAGES]) assert.deepEqual(list.map(x => x.at), [...list.map(x => x.at)].sort((a, b) => a - b));
 });
+
+test('± 버튼: 파운드 눈금을 kg으로 적은 무게는 파운드 눈금을 따라간다', async () => {
+  const { stepWeight } = await import('../src/lib/units.js');
+  assert.equal(stepWeight(60, 1, 5), 65);
+  assert.equal(stepWeight(37.5, -1, 2.5), 35);
+  assert.equal(stepWeight(0, -1, 2.5), 0);
+  assert.equal(stepWeight(36.3, 1, 2.5), 38.6);   // 80 → 85lb
+  assert.equal(stepWeight(27.2, -1, 2.5), 24.9);  // 60 → 55lb
+  assert.equal(stepWeight(80, 1, 5, 'lb'), 85);
+  assert.equal(stepWeight(18.75, 1, 1.25), 20);
+});

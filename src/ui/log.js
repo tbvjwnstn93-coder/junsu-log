@@ -4,7 +4,7 @@ import { addDays, agoText, dow, longDate, monthOf, dayOf, durationText, shortDat
 import { judge, lastRecord, target } from '../lib/history.js';
 import { dayStats, hasWorkout, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
 import { basisShort, toneOf } from '../lib/muscles.js';
-import { kgHint, num, platesPerSide, platesText } from '../lib/units.js';
+import { kgHint, num, platesPerSide, platesText, stepWeight } from '../lib/units.js';
 import { lastTrained } from '../lib/weekly.js';
 import * as A from './actions.js';
 import { active, date, goDay, openSheet, pad, today, touch } from './state.js';
@@ -143,7 +143,7 @@ function SetPanel({ it, i, ex, day, card }) {
     pad.value = { kind, k: it.k, i };
     requestAnimationFrame(() => card.current?.querySelector('.panel')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
   };
-  const step = d => A.setWeight(it.k, i, Math.max(0, Math.round(((s.w ?? 0) + d) * 100) / 100) || (ex.basis === 'body' ? null : 0));
+  const step = dir => A.setWeight(it.k, i, stepWeight(s.w ?? 0, dir, ex.step ?? 2.5, s.u) || (ex.basis === 'body' ? null : 0));
 
   return html`<div class="panel">
     <div class="panel-top">
@@ -155,12 +155,12 @@ function SetPanel({ it, i, ex, day, card }) {
     ${kinds && html`<div class="kinds" role="group" aria-label="세트 종류">${SET_TYPES.map(t => html`<button class=${cx('chip', setType(s) === t.id && 'on')} onClick=${() => { A.setKind(it.k, i, t.id); showKinds(false); }}>${t.label}</button>`)}</div>`}
     ${time ? html`<${TimeCells} s=${s} it=${it} i=${i} lack=${lack} />` : html`
       <div class="cells">
-        <${Cell} label=${assist ? '보조 무게' : '무게'} kind="w" value=${s.w} unit=${s.u ?? 'kg'} text=${s.w === null || (s.w === 0 && ex.basis === 'body') ? '맨몸' : null} shake=${lack === 'w'} onOpen=${() => openPad('w')} onType=${v => A.setWeight(it.k, i, v)} onStep=${d => step(d * (ex.step ?? 2.5))} stepText=${num(ex.step ?? 2.5)} />
+        <${Cell} label=${assist ? '보조 무게' : '무게'} kind="w" value=${s.w} unit=${s.u ?? 'kg'} text=${s.w === null || (s.w === 0 && ex.basis === 'body') ? '맨몸' : null} shake=${lack === 'w'} onOpen=${() => openPad('w')} onType=${v => A.setWeight(it.k, i, v)} onStep=${step} stepText=${num(ex.step ?? 2.5)} />
         <${Cell} label="횟수" kind="r" value=${s.r} unit="회" shake=${lack === 'r'} onOpen=${() => openPad('r')} onType=${v => A.patchSet(it.k, i, { r: v == null ? null : Math.round(v) })} onStep=${d => A.patchSet(it.k, i, { r: Math.max(1, (s.r ?? 0) + d) })} stepText="1" />
       </div>
       <${Hint} s=${s} ex=${ex} earlier=${earlier} assist=${assist} />
       <div class="rir">
-        <p id=${`rir-${it.k}`}>${done ? '더 할 수 있던 횟수 (RIR)' : '몇 개 더 할 수 있었어요?'}</p>
+        <p><span id=${`rir-${it.k}`}>${done ? '더 할 수 있던 횟수 (RIR)' : '몇 개 더 할 수 있었어요?'}</span>${!done && html`<small>누르면 세트 완료</small>`}</p>
         <div class="rir-keys" role="group" aria-labelledby=${`rir-${it.k}`}>${RIRS.map(v => html`<button class=${cx(done && s.rir === v && 'on')} aria-label=${`RIR ${v}`} onClick=${() => finish(v)}>${v}</button>`)}</div>
       </div>`}
     <div class="panel-foot">
