@@ -2,13 +2,12 @@ import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor
 import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
-import { muscleOfSub, toneOf } from '../lib/muscles.js';
 import { GOODS, GYM_NAMES, MEMBERS, NAME_MAX, STAGES, riceSacks } from '../lib/gym.js';
 import { dayMuscles, isDone } from '../lib/workout.js';
 import { closeSheet, openSheet, say, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
-import { PartBars } from './part-bars.js';
+import { GoalRows, PartBars } from './part-bars.js';
 
 const week = signal(0);            // 0은 이번 주, -1은 지난주
 
@@ -102,7 +101,7 @@ export function SignSheet() {
   <//>`;
 }
 
-function NextGift({ p }) {
+export function NextGift({ p }) {
   if (!p.next) return null;
   const from = [...STAGES, ...MEMBERS, ...GOODS].map(x => x.at).filter(a => a <= p.workouts).sort((a, b) => b - a)[0] ?? 0;
   const left = p.next.at - p.workouts, ratio = (p.workouts - from) / (p.next.at - from);
@@ -118,11 +117,7 @@ function Week() {
   const title = week.value === 0 ? '이번 주' : week.value === -1 ? '지난주' : `${-week.value}주 전`;
   return html`<section class="week-box">
     <header><div><h2>${title} 떡 쌓기</h2><p>${shortDate(now.from)} ~ ${shortDate(now.to)}, ${now.workouts}번 ${now.total}세트</p></div><div><button class="icon-btn" aria-label="이전 주" onClick=${() => { week.value--; }}><${Icon} name="left" /></button><button class="icon-btn" aria-label="다음 주" disabled=${week.value >= 0} onClick=${() => { week.value++; }}><${Icon} name="right" /></button></div></header>
-    <ul class="goals">${goals.map(g => html`<li key=${g.id} data-tone=${toneOf(muscleOfSub(g.subs[0]))} class=${g.state}>
-      <div><b>${g.label}</b><span><strong>${g.n}</strong> / ${g.min}~${g.max}세트</span></div>
-      <i class="blocks" aria-hidden="true">${Array.from({ length: Math.max(g.max, Math.min(g.n, g.max + 6)) }, (_, i) => html`<u class=${cx(i < g.n && 'on', i === g.min - 1 && 'goal', i >= g.max && 'extra')}></u>`)}</i>
-      ${g.state !== 'under' ? html`<em>${g.state === 'in' ? '목표를 채웠어요' : '목표보다 많아요. 회복도 챙겨요'}</em>` : week.value === 0 ? html`<em>${g.min - g.n}세트 더</em>` : ''}
-    </li>`)}</ul>
+    <${GoalRows} goals=${goals} live=${week.value === 0} />
     <button class="link" onClick=${() => openSheet('goals')}>목표 바꾸기</button>
     <div class="bars-head"><h3>부위별 세트</h3><p><i class="key"></i>${title}<i class="key was"></i>${week.value === 0 ? '지난주' : '그 전 주'}</p></div>
     <${PartBars} main=${now.main} before=${before.main} show=${m => !!ago[m]} none=${week.value === 0 ? '이번 주는 아직이에요' : '안 했어요'}

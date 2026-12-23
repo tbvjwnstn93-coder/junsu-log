@@ -238,3 +238,36 @@ test('한 주에 어느 요일에 했는지, 한 달에 며칠마다 했는지',
   assert.deepEqual(weekDows(days, catalog, '2026-12-06'), { 가슴: ['화', '토'] });
   assert.deepEqual(weekDows(days, catalog, '2026-12-13'), {});
 });
+
+test('마무리 화면: 지난번과 비교는 무게, 횟수, 세트 수 순서로 말한다', async () => {
+  const { compareSets, topSet } = await import('../src/lib/finish.js');
+  const s = (w, r, x = {}) => ({ w, r, ok: 1, ...x }), say = (a, b, o) => compareSets(a, b, o)?.text;
+  assert.equal(topSet([s(60, 10), s(80, 5), s(80, 7), s(100, 3, { t: 'warmup' }), s(90, 5, { ok: 0 })]).r, 7);
+  assert.equal(say([s(25, 15)], [s(20, 12)]), '+5kg');
+  assert.equal(say([s(20, 15)], [s(20, 12)]), '+3회');
+  assert.equal(say([s(20, 12), s(20, 12)], [s(20, 12)]), '+1세트');
+  assert.deepEqual(compareSets([s(20, 12)], [s(20, 12), s(20, 12)]), { dir: 0, text: '그대로' });   // 세트를 덜 한 것은 탓하지 않는다
+  assert.deepEqual(compareSets([s(40, 10)], [s(50, 8)]), { dir: -1, text: '-10kg' });
+  assert.deepEqual(compareSets([s(47.5, 15)], [s(50, 8)]), { dir: 1, text: '+7회' });               // 가볍게 훨씬 많이 했다
+  assert.deepEqual(compareSets([s(20, 8)], [s(30, 8)], { assist: true }), { dir: 1, text: '-10kg' }); // 보조 무게는 줄수록 좋다
+  assert.equal(say([s(null, 12)], [s(null, 10)]), '+2회');
+  assert.equal(say([s(10, 8)], [s(null, 10)]), '+10kg');
+  assert.equal(say([s(100, 8, { u: 'lb' })], [s(90, 8, { u: 'lb' })]), '+10lb');
+  assert.equal(say([s(100, 8, { u: 'lb' })], [s(40, 8)]), '+5.4kg');
+  assert.equal(say([{ sec: 1800, ok: 1 }], [{ sec: 1200, ok: 1 }]), '+10분');
+  assert.equal(compareSets([s(20, 12)], []), null);
+  assert.equal(compareSets([s(20, 12)], undefined), null);
+});
+
+test('마무리 화면: 같은 부위를 가장 많이 한 바로 전 날과 견주고, 쉰 시간은 가운데값으로 잰다', async () => {
+  const { sameDayBefore, setGap } = await import('../src/lib/finish.js');
+  const catalog = { a: { id: 'a', m: '가슴' }, b: { id: 'b', m: '삼두' } }, set = { w: 10, r: 10, ok: 1 };
+  const day = (date, ...ex) => ({ date, items: ex.map(([e, n], i) => ({ k: `${e}${i}`, ex: e, sets: Array.from({ length: n }, () => ({ ...set })) })) });
+  const days = { '2026-12-01': day('2026-12-01', ['a', 4], ['b', 2]), '2026-12-05': day('2026-12-05', ['a', 2], ['b', 5]), '2026-12-09': day('2026-12-09', ['a', 3]) };
+  const p = sameDayBefore(days, catalog, '2026-12-09');
+  assert.equal(p.m, '가슴'); assert.equal(p.date, '2026-12-01'); assert.equal(p.stats.sets, 6);
+  assert.equal(sameDayBefore(days, catalog, '2026-12-05'), null);
+  const at = [0, 100, 220, 340, 1200, 1210, 1330, 1450].map(s => s * 1000 + 1);                     // 860초와 10초 틈은 뺀다
+  assert.equal(setGap({ items: [{ sets: at.map(t => ({ ...set, at: t })) }] }), 120);
+  assert.equal(setGap({ items: [{ sets: at.slice(0, 4).map(t => ({ ...set, at: t })) }] }), null);
+});

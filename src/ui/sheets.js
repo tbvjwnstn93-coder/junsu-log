@@ -1,19 +1,19 @@
 import { html, useMemo, useState } from '../../vendor/preact.js';
-import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay, progress } from '../data/store.js';
-import { addDays, agoText, durationText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
-import { bests, e1rm } from '../lib/history.js';
-import { exportText, setText } from '../lib/export-text.js';
+import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay } from '../data/store.js';
+import { addDays, agoText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
+import { bests } from '../lib/history.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
-import { dayMuscles, dayStats, hasWorkout, isDone, newKey, competes } from '../lib/workout.js';
-import { num, toKg } from '../lib/units.js';
+import { dayMuscles, hasWorkout, newKey } from '../lib/workout.js';
+import { num } from '../lib/units.js';
 import { matches, rankExercises } from '../lib/search.js';
-import { riceSacks, unlockedAt } from '../lib/gym.js';
 import * as A from './actions.js';
 import { closeAll, closeSheet, date, goDay, openSheet, say, sheets, tab, today } from './state.js';
 import { Icon } from './icons.js';
 import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js';
 import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
+import { SummarySheet } from './finish.js';
+import { SetChips, Trend } from './trend.js';
 import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { SignSheet } from './gym-tab.js';
@@ -95,37 +95,18 @@ function HistorySheet({ exId }) {
   const ex = catalog.value[exId], list = history.value[exId] ?? [];
   const [limit, setLimit] = useState(10);
   const assist = ex?.basis === 'assist', { top, power } = bests(list, { assist });
+  const open = key => { closeAll(); goDay(key); };
   return html`<${Sheet} full title=${ex?.name ?? '종목'} sub=${`${list.length}번 했어요`}>
     ${!list.length ? html`<div class="none"><${Sticker} name="think" size=${112} /><p>아직 기록이 없어요. 오늘이 첫날이에요.</p></div>` : html`
       <div class="bests" data-tone=${toneOf(ex.m)}>
         ${top && html`<div><span>${assist ? '가장 적은 보조' : top.set.w == null ? '최고 횟수' : '최고 무게'}</span><b>${top.set.w == null ? `${top.set.r}회` : `${num(top.set.w)}${top.set.u ?? 'kg'}`}</b><small>${top.set.w == null ? '' : `${top.set.r}회, `}${shortDate(top.date)}</small></div>`}
         ${power && html`<div><span>추정 1RM</span><b>${num(power.value, 0)}kg</b><small>${num(power.set.w)}×${power.set.r}, ${shortDate(power.date)}</small></div>`}
       </div>
-      <${Trend} list=${list} assist=${assist} tone=${toneOf(ex.m)} />
-      <ul class="past">${list.slice(0, limit).map(h => { return html`<li key=${h.date}><button onClick=${() => { closeAll(); goDay(h.date); }}><b>${shortDateDow(h.date)}</b><span>${agoText(h.date, today.value)}${h.gym ? `, ${gymShort(h.gym)}` : ''}</span></button><p>${h.sets.map(s => html`<i class=${cx(!competes(s) && 'light')}>${setText(s).replace(' x ', ' × ').replace(' | RIR ', ', R').replace(' | ', ', ')}</i>`)}</p>${h.memo ? html`<p class="ex-memo">${h.memo}</p>` : ''}</li>`; })}</ul>
+      <${Trend} list=${list} assist=${assist} tone=${toneOf(ex.m)} onOpen=${open} />
+      <ul class="past">${list.slice(0, limit).map(h => { return html`<li key=${h.date}><button onClick=${() => open(h.date)}><b>${shortDateDow(h.date)}</b><span>${agoText(h.date, today.value)}${h.gym ? `, ${gymShort(h.gym)}` : ''}</span></button><${SetChips} sets=${h.sets} />${h.memo ? html`<p class="ex-memo">${h.memo}</p>` : ''}</li>`; })}</ul>
       ${list.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 20)}>더 보기</button>`}`}
     <button class="btn ghost" onClick=${() => openSheet('exercise', { id: exId })}><${Icon} name="pencil" size=${20} /> 종목 정보 고치기</button>
   <//>`;
-}
-
-// 한 날의 가장 센 세트를 이은 선. 맨몸은 횟수, 보조 무게는 낮을수록 위로 그린다.
-function Trend({ list, assist, tone }) {
-  const pts = list.slice(0, 24).reverse().map(h => {
-    const sets = h.sets.filter(s => competes(s) && s.r);
-    if (!sets.length) return null;
-    const v = sets.every(s => s.w == null) ? Math.max(...sets.map(s => s.r)) : assist ? -Math.min(...sets.map(s => toKg(s.w ?? 0, s.u))) : Math.max(...sets.map(s => e1rm(s) ?? 0));
-    return { v, date: h.date };
-  }).filter(Boolean);
-  if (pts.length < 3) return null;
-  const W = 320, H = 112, x0 = 10, lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v)), span = hi - lo || 1;
-  const xy = pts.map((p, i) => [x0 + (i * (W - 2 * x0)) / (pts.length - 1), 20 + (1 - (p.v - lo) / span) * (H - 44)]);
-  const unit = list[0].sets.every(s => s.w == null) ? '회' : 'kg', best = pts.findIndex(p => p.v === hi);
-  return html`<figure class="trend" data-tone=${tone}><svg viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${`최근 ${pts.length}번의 흐름. 가장 높을 때 ${num(Math.abs(hi), 0)}${unit}`}>
-    <path d=${`M${xy.map(p => p.map(n => n.toFixed(1)).join(' ')).join('L')}`} class="line" />
-    ${xy.map(([x, y], i) => html`<rect x=${x - 5.5} y=${y - 4.5} width="11" height="9" rx="4" class=${cx('bead', i === best && 'top')} />`)}
-    <text x=${Math.min(W - 26, Math.max(26, xy[best][0]))} y=${xy[best][1] - 9} text-anchor="middle">${num(Math.abs(hi), 0)}${unit}</text>
-    <text x=${x0 - 4} y=${H - 3} class="axis">${shortDate(pts[0].date)}</text><text x=${W - x0 + 4} y=${H - 3} text-anchor="end" class="axis">${shortDate(pts.at(-1).date)}</text>
-  </svg><figcaption>${assist ? '보조 무게' : unit === '회' ? '최고 횟수' : '추정 1RM'}, 최근 ${pts.length}번</figcaption></figure>`;
 }
 
 // ── 헬스장, 날짜 ──────────────────────────────────
@@ -172,54 +153,6 @@ export function MonthGrid({ y, m, picked, onPick, week, focus }) {
       </button>`;
     })}${week && (sum.total ? html`<button class="week-btn" aria-pressed=${week.picked === from} aria-label=${`${shortDate(sum.from)}부터 한 주, ${sum.total}세트. 부위별로 보기`} onClick=${() => week.onPick(from)}><b>${sum.total}</b><small>세트</small></button>` : html`<span class="week-btn none"></span>`)}</div>`; })}
   </div>`;
-}
-
-// ── 오늘 정리 ────────────────────────────────────
-
-export async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { /* 아래 방법으로 한 번 더 */ }
-  const el = document.createElement('textarea');
-  el.value = text; el.setAttribute('readonly', ''); el.style.cssText = 'position:fixed;left:-9999px;top:0';
-  document.body.append(el); el.select(); el.setSelectionRange(0, text.length);
-  const ok = document.execCommand('copy'); el.remove();
-  return ok;
-}
-
-function SummarySheet() {
-  const key = date.value, day = days.value[key];
-  const [open, setOpen] = useState(false), [name, setName] = useState(null);
-  if (!day) return null;
-  const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {};
-  const risen = day.items.filter(it => rec[it.k]).map(it => ({ name: catalog.value[it.ex]?.name, set: it.sets[Math.max(...Object.keys(rec[it.k]).map(Number))] }));
-  const p = progress.value, isToday = key === today.value;
-  const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length;
-  const gifts = isToday ? unlockedAt(nth) : [];
-  const undone = day.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
-  const text = exportText(day, catalog.value), sacks = riceSacks(s.volume);
-  const send = async () => {
-    const ok = await copyText(text);
-    const url = settings.value.logUrl;
-    say(ok ? '복사했어요. 트레이닝 로그에 붙여넣으면 돼요.' : '복사하지 못했어요. 아래 글을 직접 길게 눌러 복사해 주세요.', url && ok ? { label: '열기', action: () => window.open(url, '_blank', 'noopener') } : {});
-    if (!ok) setOpen(true);
-  };
-  return html`<${Sheet} full title=${isToday ? '오늘 운동' : longDate(key)}>
-    <div class="sum">
-      <${Sticker} name=${risen.length ? 'cheer' : 'done'} size=${150} />
-      <h1>${risen.length ? `${risen.length}종목이 떡상했어요` : isToday ? '잘 쪄졌어요' : '이날의 운동'}</h1>
-      <p class="sum-sub">${nth}번째 운동 날${s.span ? `, ${durationText(s.span)}` : ''}</p>
-      <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m} <b>${x.sets}</b></span>`)}</div>
-      ${s.volume > 0 && html`<p class="sum-rice">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${sacks > 1 ? html`, 쌀 <b>${sacks.toLocaleString()}가마니</b>를 들었어요` : '을 들었어요'}</p>`}
-    </div>
-    ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.id ?? g.name}><${Icon} name="star" /> ${g.kind === 'member' ? html`<b>${g.name}</b> 회원이 새로 등록했어요` : g.kind === 'goods' ? html`<b>${g.name}</b>, 새로 들어왔어요` : html`쑥떡이가 <b>${g.name}</b> 단계가 됐어요`}</p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'gym'; }}>구경 가기</button></div>`}
-    ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">떡상</b><span>${r.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
-    ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 보낼 때와 집계할 때는 빠져요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}
-    <button class="btn primary wide" onClick=${send}><${Icon} name="copy" /> 트레이닝 로그로 보낼 글 복사</button>
-    <button class="btn wide" onClick=${() => setOpen(!open)}>${open ? '글 접기' : '보낼 글 미리 보기'}</button>
-    ${open && html`<pre class="export" tabindex="0">${text}</pre>`}
-    ${name == null ? html`<button class="btn wide" onClick=${() => setName(parts.slice(0, 2).map(x => x.m).join(', '))}><${Icon} name="star" size=${20} /> 이 구성을 루틴으로 저장</button>`
-      : html`<form class="row" onSubmit=${e => { e.preventDefault(); if (!name.trim()) return; A.saveAsRoutine(name); setName(null); say('루틴으로 저장했어요'); }}><input class="grow" aria-label="루틴 이름" value=${name} maxlength="40" onInput=${e => setName(e.currentTarget.value)} /><button class="btn primary" disabled=${!name.trim()}>저장</button></form>`}
-    <p class="quiet">${p.next ? `다음 선물까지 ${p.next.at - p.workouts}번 남았어요.` : '선물을 모두 모았어요.'}</p>
-  <//>`;
 }
 
 // ── 종목 합치기 ───────────────────────────────────

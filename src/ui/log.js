@@ -7,7 +7,8 @@ import { basisShort, toneOf } from '../lib/muscles.js';
 import { kgHint, num, platesPerSide, platesText, stepWeight } from '../lib/units.js';
 import { lastTrained } from '../lib/weekly.js';
 import * as A from './actions.js';
-import { active, date, goDay, openSheet, pad, today, touch } from './state.js';
+import { active, buzz, date, goDay, openSheet, pad, today, touch } from './state.js';
+import { stopRest } from './timer.js';
 import { Icon } from './icons.js';
 import { HoldButton, Sticker, cx } from './bits.js';
 
@@ -17,6 +18,8 @@ export const gymShort = id => gymOf(id)?.short || gymOf(id)?.name || '';
 export function LogTab() {
   const key = date.value, day = days.value[key];
   const items = day?.items ?? [];
+  // 남은 세트 없이 끝냈으면 쉬는 시간도 끝이다. 마무리 화면을 보는 동안 울리지 않게 한다.
+  const finish = () => { if (key === today.value && items.every(it => it.sets.every(isDone))) stopRest(); buzz(); openSheet('summary'); };
   return html`<div class="log">
     <${DayHead} day=${day} />
     ${items.length ? html`
@@ -26,7 +29,7 @@ export function LogTab() {
         <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
       </div>
       <${DayMemo} day=${day} />
-      ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${() => openSheet('summary')}>${key === today.value ? '오늘 운동 정리하기' : '이날 운동 정리하기'}</button>`}`
+      ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${finish}>${key === today.value ? '오늘 운동 정리하기' : '이날 운동 정리하기'}</button>`}`
     : html`<${EmptyDay} />`}
   </div>`;
 }
