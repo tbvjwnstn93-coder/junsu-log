@@ -4,7 +4,7 @@ import { PRIZE, bossOf, bossWeeks, fightOn } from './trip-save.js';
 
 // 주간 원정. 한 주가 한 판이다. 운동한 날마다 핑계 하나와 싸우고 능력을 하나 고른다. 마지막 날에 보스를 만난다.
 // 무게나 세트 수는 힘이 되지 않는다. 하루에 한 번, 한 주에 다섯 번까지만 나아가고, 쉬는 날에는 체력이 찬다.
-export const STOPS = 5, TEAM = 3, HP = 40, REST = 10, ROUNDS = 8;
+export const STOPS = 5, TEAM = 3, HP = 40, REST = 10, ROUNDS = 8, BURN = 7;
 export { PRIZE };
 const POWER = { me: 10, 3: 5, 4: 6, 5: 8, pal: 4 };   // pal: 라니가 모자랄 때 빈자리를 채우는 동네 고라니
 export const FOES = [
@@ -39,23 +39,31 @@ export const scale = (level, boss) => 1 + (level - 1) * (boss ? 0.08 : 0.04);
 export const foeOf = (trip, boss = false) => { const f = boss ? BOSS : FOES[Math.min(trip.stops, STOPS - 1)], k = scale(trip.level, boss); return { ...f, hp: Math.round(f.hp * k), hit: Math.round(f.hit * k) }; };
 
 // team: [{ id, copy }] 앞에서부터. awake: 깨어난 부위들. 주사위는 굴리지 않는다. 같은 팀과 능력이면 결과도 같다.
-export function fight(trip, team, foe, awake) {
+// items: 바퀴마다 시작할 때 쓰는 것(떡짐의 떡). 없으면 빈 배열이고, 운동하라니에서는 쓰지 않는다.
+//   { hit, heal, up(이번 바퀴 힘), keep(끝까지 힘), stun, burn(바퀴 수), soft(바퀴 수), front, first(배), wake, wave, tag }
+export function fight(trip, team, foe, awake, items = []) {
   const has = id => trip.cards.includes(id), log = [], max = trip.max;
-  let hp = trip.hp, left = foe.hp, blows = 0;
+  let hp = trip.hp, left = foe.hp, blows = 0, keep = 0, burn = 0, soft = 0;
   const crew = [{ id: 'me', power: POWER.me + (has('paw') ? 5 : 0) + (has('split') ? trip.parts.length : 0) },
     ...team.slice(0, TEAM).map(({ id, copy = 1 }, i) => { const r = rani(id), up = awake.includes(r.part); return { id, up, power: (POWER[r.star] + Math.min(3, copy - 1) + (has('small') && r.star === 3 ? 4 : 0)) * (up ? (has('awake') ? 3 : 2) : 1), twice: i === 0 && has('front') }; }),
     ...Array.from({ length: Math.max(0, TEAM - team.length) }, () => ({ id: 'pal', power: POWER.pal }))];
   for (let round = 0; round < ROUNDS && left > 0 && hp > 0; round++) {
-    for (const [k, c] of crew.entries()) for (let n = c.twice ? 2 : 1; n > 0 && left > 0; n--) {
-      let p = c.power + (has('combo') ? round : 0) + (has('full') && hp * 2 > max ? 2 : 0) + (has('nap') ? trip.rests : 0), big = false;
+    const use = items.filter(x => x.round === round), sum = key => use.reduce((n, x) => n + (x[key] ?? 0), 0), any = key => use.some(x => x[key]);
+    for (const x of use) { left = Math.max(0, left - (x.hit ?? 0)); hp = Math.min(max, hp + (x.heal ?? 0)); keep += x.keep ?? 0; burn = Math.max(burn, x.burn ?? 0); soft = Math.max(soft, x.soft ?? 0); log.push({ who: 'item', tag: x.tag, match: x.match, round, p: x.hit ?? 0, heal: x.heal ?? 0, left, hp }); }
+    let first = Math.max(1, ...use.map(x => x.first ?? 1));
+    for (let lap = any('wave') ? 2 : 1; lap > 0; lap--) for (const [k, c] of crew.entries()) for (let n = (c.twice ? 2 : 1) + (k === 1 && any('front') ? 1 : 0); n > 0 && left > 0; n--) {
+      let p = c.power * (any('wake') && k > 0 && !c.up ? 2 : 1) + sum('up') + keep + (has('combo') ? round : 0) + (has('full') && hp * 2 > max ? 2 : 0) + (has('nap') ? trip.rests : 0), big = false;
       if (has('spurt') && hp * 2 < max) p *= 1.5;
       blows++;
       if (blows === 1 && has('yelp')) { p *= 4; big = true; } else if (blows % 4 === 0 && has('crit')) { p *= 3; big = true; }
+      if (first > 1) { p *= first; first = 1; big = true; }
       p = Math.round(p); left = Math.max(0, left - p); log.push({ who: c.id, k, round, p, big, left, hp });
     }
+    if (left > 0 && burn > 0) { burn--; left = Math.max(0, left - BURN); log.push({ who: 'burn', round, p: BURN, left, hp }); }
     if (left <= 0) break;
-    hp = Math.max(0, hp - foe.hit); log.push({ who: 'foe', round, p: foe.hit, left, hp });
-    if (has('thorn') && hp > 0) { left = Math.max(0, left - foe.hit); log.push({ who: 'thorn', round, p: foe.hit, left, hp }); }
+    const hit = any('stun') ? 0 : soft > 0 ? Math.ceil(foe.hit / 2) : foe.hit; if (soft > 0) soft--;
+    hp = Math.max(0, hp - hit); log.push({ who: hit ? 'foe' : 'stun', round, p: hit, left, hp });
+    if (has('thorn') && hp > 0 && hit) { left = Math.max(0, left - hit); log.push({ who: 'thorn', round, p: hit, left, hp }); }
     if (has('grass') && hp > 0 && left > 0) { const h = Math.min(3, max - hp); hp += h; if (h) log.push({ who: 'heal', round, p: h, left, hp }); }
   }
   return { win: left <= 0, hp, left, log, crew };

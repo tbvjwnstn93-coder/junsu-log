@@ -22,6 +22,8 @@ export const CARD_WORDS = {
 // 쑥떡이의 기술에 쓰는 모양. (0, 0)이 떡메의 머리다.
 const INK = '#21321a';
 export const SHAPES = {
+  cake(g, s, c) { const w = s * 0.5, t = s * 0.2; g.lineWidth = Math.max(1.5, s * 0.045); g.strokeStyle = INK; g.lineJoin = 'round'; g.beginPath(); g.moveTo(-w, -t * 0.6); g.lineTo(-w, t * 0.9); g.ellipse(0, t * 0.9, w, t, 0, Math.PI, 0, true); g.lineTo(w, -t * 0.6); g.closePath(); g.fillStyle = c; g.fill(); g.fillStyle = 'rgba(33,50,26,.18)'; g.fill(); g.stroke(); g.beginPath(); g.ellipse(0, -t * 0.6, w, t, 0, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.stroke(); g.fillStyle = 'rgba(255,253,243,.9)'; for (const [x, y, r] of [[-0.25, -0.16, 0.4], [0, -0.2, -0.3], [0.24, -0.13, 0.5], [-0.08, -0.05, -0.5]]) { g.beginPath(); g.ellipse(x * s, y * s, s * 0.055, s * 0.025, r, 0, Math.PI * 2); g.fill(); } },
+  ball(g, s, c) { g.beginPath(); g.arc(0, 0, s * 0.5, 0, Math.PI * 2); g.fillStyle = c; g.fill(); g.lineWidth = Math.max(1.5, s * 0.05); g.strokeStyle = INK; g.stroke(); g.fillStyle = 'rgba(33,50,26,.35)'; for (const [x, y] of [[-0.2, -0.1], [0.12, -0.24], [0.22, 0.12], [-0.05, 0.24], [0, 0]]) { g.beginPath(); g.arc(x * s, y * s, s * 0.04, 0, Math.PI * 2); g.fill(); } },
   mallet(g, s) {
     g.lineJoin = 'round'; g.lineWidth = Math.max(2, s * 0.06); g.strokeStyle = INK;
     g.beginPath(); g.roundRect(s * 0.2, -s * 0.07, s * 1.05, s * 0.14, s * 0.06); g.fillStyle = '#b98352'; g.fill(); g.stroke();

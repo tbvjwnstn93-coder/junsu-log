@@ -9,6 +9,8 @@ import { buzz, closeSheet, demo, openSheet, say, today, user } from './state.js'
 import { Icon } from './icons.js';
 import { Sheet, cx } from './bits.js';
 import { CARD_WORDS, PALS_TEXT, known, leadName, leadPic, palName, palPic } from './trip-words.js';
+import { MATCHES, tasteOf } from '../lib/tteok.js';
+import { playMatch, throwCake } from './tteok-fx.js';
 import { CUTIN, Fx, MOVES, cast, skillOf, starOf } from './skill-fx.js';
 
 // 주간 원정. 규칙은 src/lib/trip.js, 이펙트는 skill-fx.js. 이 화면은 기록을 읽기만 하고, 남기는 것은 설정의 trip_ 칸뿐이다.
@@ -93,20 +95,25 @@ const middle = (el, box) => { const a = el.getBoundingClientRect(), b = box.getB
 function Cutin({ id, speed = 1 }) { return html`<div class="cutin" style=${`--t:${CUTIN / speed}ms`} aria-hidden="true"><i></i><img src=${pic(id)} alt="" /><b>${skillOf(id).name}</b></div>`; }
 const Tag = ({ id }) => html`<p class="skill-tag" data-star=${starOf(id)}>${skillOf(id).name}</p>`;
 
-function Fight({ f, v, onDone }) {
+export function Fight({ f, v, onDone }) {
   const { log, crew, win } = f.result, arena = useRef(null), canvas = useRef(null), foe = useRef(null), stop = useRef(null);
   const [shown, setShown] = useState(-1), [act, setAct] = useState(null), [over, setOver] = useState(false);
   useEffect(() => {
     const fx = new Fx(canvas.current, arena.current), used = new Set(), later = (fn, ms) => fx.after(ms, () => !dead && fn()); let dead = false, speed = 1;
     for (const c of crew) if (MOVES[c.id]) { const im = new Image(); im.src = pic(c.id); fx.pics.set(c.id, im); }
     // 별 넷부터는 앞뒤의 기술과 겹치지 않게 화면이 깨끗해진 다음에 넘어간다.
-    const next = (i, ms) => later(() => { const large = Math.max(starOf(log[i]?.who), starOf(log[i + 1]?.who)) >= 4; const go = () => { if (!dead) { setAct(null); step(i + 1); } }; if (large) fx.whenClear(go); else go(); }, ms);
+    const next = (i, ms) => later(() => { const large = log[i]?.who === 'item' || Math.max(starOf(log[i]?.who), starOf(log[i + 1]?.who)) >= 4; const go = () => { if (!dead) { setAct(null); step(i + 1); } }; if (large) fx.whenClear(go); else go(); }, ms);
     const finish = () => { setAct(null); setShown(log.length - 1); setOver(true); buzz(win ? [20, 40, 40] : 30); };
     const step = i => {
       if (i >= log.length) { finish(); return; }
       const e = log[i]; speed = e.round < 2 ? 1 : e.round < 4 ? 1.5 : 2.2; fx.speed = speed;
       if (still()) { setShown(i); later(() => step(i + 1), 320); return; }
       if (e.who === 'foe') { setAct({ foe: true }); later(() => { setShown(i); buzz(); }, 190); next(i, 520); return; }
+      if (e.who === 'item') {
+        const from = middle(arena.current.querySelector('[data-crew="0"]'), canvas.current), to = middle(foe.current, canvas.current), m = MATCHES.find(x => x.id === e.match);
+        fx.speed = 1; const r = m ? playMatch(fx, m.id, from, to) : throwCake(fx, e.tag, tasteOf(e.tag), from, to);
+        setAct({ k: m ? -1 : 0, cake: m ? null : tasteOf(e.tag), match: m }); later(() => { setShown(i); buzz(m ? [30, 40, 50] : 14); }, r.hit); next(i, r.end); return;
+      }
       if (e.k === undefined) { setShown(i); next(i, 380); return; }
       const first = !used.has(e.who); used.add(e.who);
       const at = arena.current.querySelector(`[data-crew="${e.k}"]`), r = cast(fx, e.who, middle(at, canvas.current), middle(foe.current, canvas.current), { big: e.big, first });
@@ -121,13 +128,14 @@ function Fight({ f, v, onDone }) {
     stop.current = () => { quit(); finish(); };
     return quit;
   }, []);
-  const e = log[shown], hp = e?.hp ?? f.trip.hp, left = e?.left ?? f.foe.hp, mine = e && !['foe', 'heal'].includes(e.who), up = crew.filter(c => c.up);
+  const e = log[shown], hp = e?.hp ?? f.trip.hp, left = e?.left ?? f.foe.hp, mine = e && !['foe', 'heal', 'stun'].includes(e.who) && !(e.who === 'item' && !e.p), up = crew.filter(c => c.up);
   return html`<section class=${cx('trip', !f.boss && 'noon')}><${Head} v=${{ ...v, level: f.level }} title=${f.foe.name} />
     <div class="trip-arena" ref=${arena}>${shown < 0 && !act && html`<p class="trip-speech">${f.foe.says}</p>`}
       <div class=${cx('trip-foe', f.boss && 'boss', act?.foe && 'strike', over && win && 'down')} ref=${foe}><img key=${mine ? shown : 'f'} class=${cx(mine && 'hurt')} src=${foePic(f.foe.id)} alt=${f.foe.name} /></div>
       ${crew.map((c, k) => html`<div key=${k} data-crew=${k} class=${cx('trip-crew', act?.k === k && 'cast', act?.k === k && act.away && 'away', c.up && 'up', e?.who === 'foe' && act?.foe && 'hit')} style=${`left:${PLACE[k][0]}%;top:${PLACE[k][1]}px;z-index:${act?.k === k ? 7 : k + 1}`}><img src=${pic(c.id, k - 1)} alt=${nameOf(c.id, k - 1)} /></div>`)}
       <canvas class="trip-fx" ref=${canvas} aria-hidden="true"></canvas>
-      ${e && html`<b key=${shown} class=${cx('trip-pop', e.big && 'big', starOf(e.who) === 5 && 'five', e.who === 'foe' ? 'bad' : e.who === 'heal' && 'good')} style=${mine ? 'right:22%;top:86px' : 'left:25%;top:226px'}>${e.who === 'foe' ? '-' : e.who === 'heal' ? '+' : ''}${e.p}</b>`}
+      ${act?.cake && html`<p class="skill-tag">${act.cake.name}, ${act.cake.text}</p>`}${act?.match && html`<div class="match-tag"><small>떡 궁합</small><b>${act.match.name}</b><span>${act.match.text}</span></div>`}
+      ${e && !(e.who === 'item' && !e.p && !e.heal) && html`<b key=${shown} class=${cx('trip-pop', e.big && 'big', starOf(e.who) === 5 && 'five', e.who === 'foe' ? 'bad' : (e.who === 'heal' || (e.who === 'item' && !e.p)) && 'good', e.match && 'five')} style=${mine ? 'right:22%;top:86px' : 'left:25%;top:226px'}>${e.who === 'stun' ? '쿨쿨' : e.who === 'item' && !e.p ? `+${e.heal}` : `${e.who === 'foe' ? '-' : e.who === 'heal' ? '+' : ''}${e.p}`}</b>`}
       ${act?.first && !act.foe && starOf(act.id) !== 5 && act.id !== 'pal' && html`<${Tag} id=${act.id} />`}
     </div>${act?.cut && html`<${Cutin} key=${act.k} id=${act.id} speed=${act.speed} />`}</section>
   <section class="trip-panel"><${Hp} foe now=${left} max=${f.foe.hp} name="핑계" /><${Hp} now=${hp} max=${f.trip.max} name="우리" />
