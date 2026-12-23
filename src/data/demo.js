@@ -24,7 +24,7 @@ export function sampleDays(until, weeks = 10) {
 
 export async function startDemo({ empty = false } = {}) {
   resetStore();
-  const old = await kv.get('state:demo');
+  const old = await kv.get('state:demo').catch(() => undefined);
   attachCache({ save: s => kv.set('state:demo', s) });
   attachBackend({ saveDay: async () => {}, saveMeta: async () => {}, saveMany: async () => {} });
   if (old && Object.keys(old.days ?? {}).length) restore(old);
