@@ -80,7 +80,8 @@ function lineFor(hit, now, p) {
 function ssukLines(now, p) {
   const day = days.value[today.value], parts = dayMuscles(day, catalog.value), h = new Date().getHours();
   const last = Object.entries(lastTrained(days.value, catalog.value, today.value)).filter(([m, v]) => m !== '유산소' && v.ago < 40).sort((a, b) => b[1].ago - a[1].ago)[0];
-  const lines = [`지금 단계는 '${p.stage.name}'${p.stage.note ? `. ${p.stage.note}` : '이에요.'}`];
+  const soft = (p.stage.name.charCodeAt(p.stage.name.length - 1) - 0xac00) % 28 === 0; // 받침이 없으면 '예요'
+  const lines = [`지금 단계는 '${p.stage.name}'${p.stage.note ? `. ${p.stage.note}` : soft ? '예요.' : '이에요.'}`];
   if (parts.length) lines.push(`오늘 ${parts[0].m} ${parts[0].sets}세트. 잘 쪄지는 중이에요.`, '물 한 모금 하고 와요.');
   else if (last?.[1].ago >= 3) lines.push(`${last[0]}, ${last[1].ago}일째 쉬었어요. 슬슬 부를까요?`);
   if (h >= 22 || h < 4) lines.push('이 시간에도 왔네요. 끝나고 바로 자기예요.');
