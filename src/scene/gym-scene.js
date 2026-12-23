@@ -195,7 +195,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
     const busy = stations.map(s => { const turned = Math.abs(s.place.ry) > 0.1, [w, d, z = 0] = s.place.mat; return [s.place.x + (turned ? z : 0), s.place.z + (turned ? 0 : z), (turned ? d : w) / 2 + 0.25, (turned ? w : d) / 2 + 0.25]; });
     for (const g of goods.values()) if (g.hit && !g.hang && !g.center && !['rug', 'trophy', 'radio'].includes(g.id)) busy.push([g.group.position.x, g.group.position.z, Math.max(g.hit[0], g.hit[2]) / 2 + 0.35], ...(g.id === 'sauna' ? [[g.group.position.x + 0.7, g.group.position.z + 0.7, 1]] : []));
     for (const m of [...members.values(), ssuk]) if (m.mode === 'roll') busy.push([1.62, 0.55, 1.15, 2.4]); else if (m.g.parent === scene && m.spot) busy.push([m.spot[0], m.spot[1], 0.95]);
-    if (ssuk.g.parent === scene) busy.push(ssuk.mode === 'steam' ? [ssuk.spot[0], ssuk.spot[1], 0.95] : [ssuk.spot[0], ssuk.spot[1]]);   // 쑥떡이 앞은 가리지 않는다
+    if (ssuk.g.parent === scene) for (const k of [0, 0.9]) busy.push([ssuk.spot[0] + k, ssuk.spot[1] + k]);   // 쑥떡이 앞은 가리지 않는다
     if (tree) busy.push([-HALF + 0.86, -HALF + 0.86, 1.1]);
     if (guest?.g.visible) busy.push([guest.g.position.x, guest.g.position.z], [guest.g.position.x, guest.g.position.z, 0.95]);
     crew.gather(info.ranis ?? [], info.spots, busy, TINT[light.name] ?? '#ffffff');
