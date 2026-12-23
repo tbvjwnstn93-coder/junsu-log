@@ -1,6 +1,6 @@
 import { T, V, Batch, rbox, tube, clay, painted, shade, seeded } from './kit.js';
 
-// 떡짐 건물. 시루떡 한 판 위에 마룻바닥과 벽 두 장을 세웠다. 바닥 한 변은 SIZE, 원점은 바닥 한가운데.
+// 떡 체육관 건물. 시루떡 한 판 위에 마룻바닥과 벽 두 장을 세웠다. 바닥 한 변은 SIZE, 원점은 바닥 한가운데.
 export const SIZE = 8.8, HALF = SIZE / 2, WALL_H = 2.9;
 const WOOD = '#bb8a50', WOOD_LIGHT = '#d9b17a', PAPER = '#fffcf3';
 

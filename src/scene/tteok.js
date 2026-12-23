@@ -1,6 +1,6 @@
 import { T, V, lump, clay, surfacePoints, sprinkle, seeded, Batch, tube, disc, rbox } from './kit.js';
 
-// 떡짐 회원들. 모두 여기서 직접 빚은 모양이다. 앞은 +z, 발바닥은 y=0.
+// 떡 회원들. 모두 여기서 직접 빚은 모양이다. 앞은 +z, 발바닥은 y=0.
 
 // 떡은 빛을 살짝 머금는다. 가장자리를 밝혀서 말랑해 보이게 한다.
 export function mochi(color, { rim = 0.34, ...opt } = {}) {

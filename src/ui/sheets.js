@@ -15,8 +15,9 @@ import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js'
 import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
+import { SignSheet } from './gym-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet };
+const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
@@ -207,7 +208,7 @@ function SummarySheet() {
       <div class="sum-parts">${parts.map(x => html`<span data-tone=${toneOf(x.m)}><i class="dot"></i>${x.m} <b>${x.sets}</b></span>`)}</div>
       ${s.volume > 0 && html`<p class="sum-rice">모두 더해 <b>${s.volume.toLocaleString()}kg</b>${sacks > 1 ? html`, 쌀 <b>${sacks.toLocaleString()}가마니</b>를 들었어요` : '을 들었어요'}</p>`}
     </div>
-    ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.id ?? g.name}><${Icon} name="star" /> ${g.kind === 'member' ? html`<b>${g.name}</b> 회원이 떡짐에 등록했어요` : g.kind === 'goods' ? html`떡짐에 <b>${g.name}</b>, 새로 들어왔어요` : html`쑥떡이가 <b>${g.name}</b> 단계가 됐어요`}</p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'gym'; }}>떡짐 가 보기</button></div>`}
+    ${gifts.length > 0 && html`<div class="gifts">${gifts.map(g => html`<p key=${g.id ?? g.name}><${Icon} name="star" /> ${g.kind === 'member' ? html`<b>${g.name}</b> 회원이 새로 등록했어요` : g.kind === 'goods' ? html`<b>${g.name}</b>, 새로 들어왔어요` : html`쑥떡이가 <b>${g.name}</b> 단계가 됐어요`}</p>`)}<button class="btn small" onClick=${() => { closeAll(); tab.value = 'gym'; }}>구경 가기</button></div>`}
     ${risen.length > 0 && html`<ul class="risen-list">${risen.map(r => html`<li><b class="risen">떡상</b><span>${r.name}</span><em>${r.set.w == null ? '맨몸' : `${num(r.set.w)}${r.set.u ?? 'kg'}`} × ${r.set.r}</em></li>`)}</ul>`}
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 보낼 때와 집계할 때는 빠져요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); })}>남은 세트 지우기</button></p>`}
     <button class="btn primary wide" onClick=${send}><${Icon} name="copy" /> 트레이닝 로그로 보낼 글 복사</button>
@@ -215,7 +216,7 @@ function SummarySheet() {
     ${open && html`<pre class="export" tabindex="0">${text}</pre>`}
     ${name == null ? html`<button class="btn wide" onClick=${() => setName(parts.slice(0, 2).map(x => x.m).join(', '))}><${Icon} name="star" size=${20} /> 이 구성을 루틴으로 저장</button>`
       : html`<form class="row" onSubmit=${e => { e.preventDefault(); if (!name.trim()) return; A.saveAsRoutine(name); setName(null); say('루틴으로 저장했어요'); }}><input class="grow" aria-label="루틴 이름" value=${name} maxlength="40" onInput=${e => setName(e.currentTarget.value)} /><button class="btn primary" disabled=${!name.trim()}>저장</button></form>`}
-    <p class="quiet">${p.next ? `떡짐 다음 선물까지 ${p.next.at - p.workouts}번 남았어요.` : '떡짐 선물을 모두 모았어요.'}</p>
+    <p class="quiet">${p.next ? `다음 선물까지 ${p.next.at - p.workouts}번 남았어요.` : '선물을 모두 모았어요.'}</p>
   <//>`;
 }
 

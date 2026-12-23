@@ -1,6 +1,6 @@
 import * as T from '../../vendor/three.js';
 
-// 떡짐을 이루는 도형과 재질 도우미. 모든 모양은 여기 있는 도형으로 직접 빚는다.
+// 떡 체육관을 이루는 도형과 재질 도우미. 모든 모양은 여기 있는 도형으로 직접 빚는다.
 const V = (x, y, z) => new T.Vector3(x, y, z);
 
 export function clay(color, { rough = 0.82, map = null, emissive = null, glow = 1, opacity = 1 } = {}) {

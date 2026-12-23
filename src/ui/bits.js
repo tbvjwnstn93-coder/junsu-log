@@ -62,7 +62,7 @@ export function SureButton({ onSure, children, ask = '한 번 더 누르면 지�
   return html`<button type="button" class=${cx(cls, armed && 'armed')} onClick=${() => (armed ? onSure() : arm(true))}>${armed ? ask : children}</button>`;
 }
 
-// 떡 그림. 3D 떡짐에서 찍어 낸 스티커를 쓴다.
+// 떡 그림. 3D 체육관에서 찍어 낸 스티커를 쓴다.
 export function Sticker({ name, size = 120, alt = '' }) {
   return html`<img class="sticker" src=${`assets/stickers/${name}.webp`} width=${size} height=${size} alt=${alt} draggable=${false} decoding="async" />`;
 }

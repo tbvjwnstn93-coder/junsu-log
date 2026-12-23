@@ -1,12 +1,12 @@
 import { signal, computed, batch } from '../../vendor/preact.js';
 import { buildHistory } from '../lib/history.js';
 import { allRecords } from '../lib/records.js';
-import { gymProgress } from '../lib/gym.js';
+import { GYM_NAMES, gymProgress } from '../lib/gym.js';
 import { emptyDay, isVoid } from '../lib/workout.js';
 
 // 화면이 보는 상태는 모두 여기 있다. 고치면 화면이 먼저 바뀌고, 저장은 뒤에서 따라간다.
 export const DEFAULT_SETTINGS = {
-  gyms: [], lastGym: null, rest: 120, weekStart: 0, sound: true, awake: true, logUrl: '',
+  gyms: [], lastGym: null, rest: 120, weekStart: 0, sound: true, awake: true, logUrl: '', gymName: GYM_NAMES[0].name,
   goals: [
     { id: 'chest-up', label: '윗가슴', subs: ['윗가슴'], min: 10, max: 20 },
     { id: 'lats', label: '광배', subs: ['광배'], min: 10, max: 20 },

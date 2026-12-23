@@ -107,14 +107,17 @@ const BUILD = {
       line.userData.span(V(0, 2.2, -0.56), br.position);
     } };
   },
-  둔근(b, g, c) {
-    b.add(rbox(1.2, 0.5, 0.52, 0.12), c[0], 0, 0.42, -0.62).add(rbox(1.26, 0.18, 0.56, 0.06), FR, 0, 0.12, -0.62).add(rbox(1.1, 0.08, 0.62, 0.03), FR, 0, 0.07, 0.74, { rx: 0 }).add(rbox(1.0, 0.05, 0.5, 0.02), DARK, 0, 0.13, 0.74);
-    for (const s of [-1, 1]) b.add(rbox(0.1, 0.1, 1.5, 0.04), FR, s * 0.68, 0.08, 0.06).add(rbox(0.12, 0.62, 0.12, 0.04), FR, s * 0.68, 0.36, 0.3);
-    const br = bar(c, 1.72, 0.22); g.add(br);
-    return { bar: br, act(o, t, k) {
-      if (!o) { br.position.set(0, 0.72, 0.3); return; }
-      const p = ease(wave(t, 1.7)), a = -1.28 + (1 - p) * 0.5; o.rotation.set(a, 0, 0); o.position.set(0, 0.16 + 0.34 * k * p + 0.14, 0.5);
-      const n = V(0, 0.28 * k, 0.4 * k).applyEuler(o.rotation).add(o.position); br.position.copy(n); grip(o, br.position, 0.5);
+  둔근(b, g, c) { // 힙 어브덕션. 앉아서 무릎 바깥쪽 패드를 벌린다
+    b.add(rbox(0.96, 1.62, 0.34, 0.1), SHELL, 0, 0.83, -0.88).add(rbox(0.6, 1.2, 0.05, 0.02), DARK, 0, 0.88, -0.7).add(rbox(0.8, 0.18, 0.68, 0.07), c[0], 0, 0.5, 0).add(rbox(0.74, 0.78, 0.16, 0.07), c[0], 0, 0.95, -0.44, { rx: -0.16 });
+    for (let i = 0; i < 8; i++) b.add(rbox(0.42, 0.105, 0.07, 0.02), i < 3 ? c[0] : '#8a9180', 0, 1.32 - i * 0.12, -0.665);
+    b.add(rbox(0.18, 0.4, 0.5, 0.04), FR, 0, 0.24, -0.06).add(rbox(1.3, 0.1, 0.18, 0.04), FR, 0, 0.07, -0.74).add(rbox(0.18, 0.1, 1.76, 0.04), FR, 0, 0.07, 0.1).add(rbox(0.9, 0.08, 0.2, 0.03), FR, 0, 0.08, 0.92);
+    for (const s of [-1, 1]) b.add(rbox(0.08, 0.3, 0.08, 0.03), FR, s * 0.56, 0.6, -0.16).add(rbox(0.09, 0.08, 0.34, 0.03), c[2], s * 0.56, 0.77, -0.06);
+    const wings = [-1, 1].map(s => { const w = new T.Group(); w.add(new Batch().add(rbox(0.08, 0.08, 0.66, 0.03), FR, 0, 0, 0.33).add(rbox(0.13, 0.34, 0.42, 0.055), c[2], 0, 0.1, 0.56).mesh()); w.position.set(s * 0.34, 0.46, 0.3); g.add(w); return w; });
+    return { act(o, t, k) {
+      const p = o ? ease(wave(t, 1.6)) : 0; wings.forEach((w, i) => { w.rotation.y = (i ? 1 : -1) * (0.06 + p * 0.7); });
+      if (!o) return;
+      o.position.set(0, 0.56, 0.02); lean(o, -0.07); o.userData.torso.scale.set(1 + p * 0.05, 1 - p * 0.05, 1 + p * 0.02); if (o.userData.legs) { o.userData.legs.rotation.x = -0.9; o.userData.legs.scale.x = 1 + p * 0.55; }
+      grip(o, V(0, 0.8, 0.04), 0.58 * Math.max(1, k * 0.82));
     } };
   },
   복근(b, g, c) {
@@ -154,7 +157,7 @@ export function restPose(o) {
   o.rotation.set(0, 0, 0); const u = o.userData;
   u.torso.scale.set(1, 1, 1); if (u.torso !== o) { u.torso.rotation.set(0, 0, 0); u.torso.position.set(0, 0, 0); }
   for (const s of ['l', 'r']) if (u.arms[s]) { u.arms[s].rotation.set(0, 0, (s === 'l' ? -1 : 1) * 0.34); u.arms[s].scale.set(1, 1, 1); }
-  if (u.legs) u.legs.rotation.x = 0;
+  if (u.legs) { u.legs.rotation.x = 0; u.legs.scale.x = 1; }
 }
 const lean = (o, a) => { o.userData.torso.rotation.x = a; };
 const squash = (o, q) => { const k = 1 + (1 - q) * 0.42; o.userData.torso.scale.set(k, q, k); };

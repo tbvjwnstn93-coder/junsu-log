@@ -205,7 +205,7 @@ test('가슴에서 해머만 찾기, 한글과 영어, 초성', () => {
   assert.equal(rankExercises(list, h, null)[0].id, 'bench', '최근에 한 종목이 먼저');
 });
 
-test('떡짐은 운동한 날 수로만 자란다', () => {
+test('떡 체육관은 운동한 날 수로만 자란다', () => {
   const days = Object.fromEntries(Array.from({ length: 16 }, (_, i) => { const d = `2026-11-${String(i + 1).padStart(2, '0')}`; return [d, day(d, [['bench', [set(60 + i, 10)]]])]; }));
   days['2026-11-20'] = day('2026-11-20', [['bench', [{ w: 60, r: 10, ok: 0 }]]]);
   const p = gymProgress(days, allRecords(days, catalog));

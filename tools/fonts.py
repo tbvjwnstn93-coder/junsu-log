@@ -15,6 +15,8 @@ chars = set(map(chr, range(0x20, 0x7f))) | set('×')
 for path in glob.glob(f'{root}/src/**/*.js', recursive=True) + [f'{root}/index.html']:
     chars |= {c for c in open(path, encoding='utf8').read() if '가' <= c <= '힣'}
 chars |= set('월화수목금토일년분초시간회세트')
+# 종목, 루틴, 체육관 이름은 직접 짓는 것이라 어떤 글자가 올지 모른다. 흔히 쓰는 2,350자를 모두 넣는다.
+chars |= {bytes([a, b]).decode('euc-kr') for a in range(0xB0, 0xC9) for b in range(0xA1, 0xFF)}
 
 css = open(f'{pkg}/index.css', encoding='utf8').read()
 parts, covered = [], set()

@@ -2,8 +2,17 @@ import { hasWorkout, counts } from './workout.js';
 import { toKg } from './units.js';
 import { recordCount } from './records.js';
 
-// 떡짐: 운동한 날이 쌓일수록 회원이 늘어나는 작은 헬스장.
+// 떡 체육관: 운동한 날이 쌓일수록 회원이 늘어나는 작은 헬스장. 이름은 앱에서 바꾼다(설정 gymName).
 // 점수나 재화 없이 '운동한 날 수' 하나로만 움직인다.
+
+export const GYM_NAMES = [
+  { name: '말랑짐', why: '말랑한 떡들이 모인 짐' },
+  { name: '단단해짐', why: '말랑한 떡도 운동하면 단단해짐' },
+  { name: '찰짐', why: '떡도 근육도 찰져야 제맛' },
+  { name: '쑥쑥짐', why: '운동할수록 쑥쑥 커요' },
+  { name: '말랑 체육관', why: '말랑한 떡들이 무거운 걸 드는 곳' },
+];
+export const NAME_MAX = 8;
 
 // 쑥떡이의 성장 단계. muscle은 그림에서 어깨와 팔이 벌어지는 정도(0~1).
 export const STAGES = [

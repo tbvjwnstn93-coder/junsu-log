@@ -4,7 +4,7 @@ import { PARTS, buildLabels, buildStacks, buildStation, restPose } from './stati
 import { buildShelf, buildTree, makeGoods } from './goods.js';
 import { blink, makeMember, makeSsuk } from './tteok.js';
 
-// 떡짐 장면. 비스듬히 내려다보는 작은 모형이고, 누르면 그쪽으로 다가간다.
+// 떡 체육관 장면. 비스듬히 내려다보는 작은 모형이고, 누르면 그쪽으로 다가간다.
 const K = 1.22, SSUK_K = 1.42;              // 회원과 쑥떡이의 크기
 
 // 회원이 쓰는 기구(station)나 서 있는 자리(at: x, z, 방향)
@@ -17,7 +17,7 @@ const HOME = {
 const REST = 0.13;                           // 쉬고 있을 때 숨 쉬는 폭
 
 export async function mountGym(canvas, first, { onTap = () => {}, reduced = false, still = false, now: clockNow } = {}) {
-  await Promise.all([document.fonts?.load('20px Tteok', '떡짐가슴등어깨하체둔근이두삼두복근유산소합격0123456789')].map(p => p?.catch?.(() => {})));
+  await Promise.all([document.fonts?.load('20px Tteok', `${first.name ?? ''}가슴등어깨하체둔근이두삼두복근유산소합격0123456789`)].map(p => p?.catch?.(() => {})));
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
@@ -44,6 +44,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     room.setTime(clockNow ? new Date(clockNow) : new Date(), light);
     labels.paint(info.sets);
     for (const id of info.goods) if (!goods.has(id)) { const it = makeGoods(id, info); if (it) { goods.set(id, { id, ...it }); scene.add(it.group); if (it.hit && !it.hang && !it.center && id !== 'trophy' && id !== 'radio' && id !== 'rug') { const s = shade(it.hit[0] * 1.35, it.hit[2] * 1.35, 0.26); s.position.set(it.group.position.x, 0.008, it.group.position.z); scene.add(s); } } }
+    for (const g of goods.values()) g.wear?.(info);
     if (!shelf && (goods.has('radio') || goods.has('trophy'))) scene.add(shelf = buildShelf());
     if (info.month === 12 && !tree) { tree = buildTree(); tree.group.position.set(-HALF + 0.86, 0, -HALF + 0.86); scene.add(tree.group); if (goods.has('plant')) goods.get('plant').group.position.set(4.0, 0, 1.62); }
     for (const id of info.members) if (!members.has(id)) { const g = makeMember(id); g.scale.setScalar(K); const sh = shade(1.25, 1.1, 0.26); scene.add(g, sh); members.set(id, { id, g, sh, seed: members.size * 1.7 + 0.6 }); }

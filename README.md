@@ -1,6 +1,6 @@
 # 준수 로그
 
-헬스장에서 바로 적는 운동 기록 앱. 쑥떡이가 떡짐을 지켜요.
+헬스장에서 바로 적는 운동 기록 앱. 말랑한 떡 회원들이 같이 운동해요.
 
 - 주소: https://tbvjwnstn93-coder.github.io/junsu-log/
 - 로그인 없이 둘러보기: https://tbvjwnstn93-coder.github.io/junsu-log/?demo

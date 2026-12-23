@@ -1,5 +1,5 @@
 import { html, render, signal, useSignal } from '../vendor/preact.js';
-import { days, flush, status } from './data/store.js';
+import { days, flush, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
 import { demo, hush, say, sheets, tab, tickDay, toast, touch, user } from './ui/state.js';
 import { Icon } from './ui/icons.js';
@@ -15,11 +15,12 @@ import { openSheet } from './ui/state.js';
 
 const online = signal(navigator.onLine);
 const loginError = signal('');
-const TABS = [['log', '기록', 'dumbbell', LogTab], ['gym', '떡짐', 'tteok', GymTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+const TABS = [['log', '기록', 'dumbbell', LogTab], ['gym', '체육관', 'tteok', GymTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
 
 function App() {
   if (user.value === undefined) return html`<div class="splash"><${Sticker} name="hello" size=${150} /><p>준수 로그</p></div>`;
   if (!user.value) return html`<${Login} />`;
+  const gymName = settings.value.gymName, tabName = (id, label) => (id === 'gym' && gymName.length <= 4 ? gymName : label); // 긴 이름은 아래 탭에 안 들어간다
   const View = TABS.find(t => t[0] === tab.value)[3];
   const waiting = !status.value.ready && !Object.keys(days.value).length;
   return html`
@@ -28,7 +29,7 @@ function App() {
       <main id="main">${waiting ? html`<div class="splash inner"><${Sticker} name="steam" size=${130} /><p>기록을 불러오는 중</p></div>` : html`<${View} onSignOut=${leave} />`}</main>
       ${!waiting && status.value.ready && tab.value === 'log' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
       <${TimerBar} />
-      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${label}</button>`)}</nav>
+      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${tabName(id, label)}</button>`)}</nav>
     </div>
     <${Pad} /><${Sheets} /><${Toast} />`;
 }
@@ -41,7 +42,7 @@ function NetNote() {
 }
 
 function FirstRun() {
-  return html`<section class="first"><h2>토마토팜 기록이 있나요?</h2><p>파일을 가져오면 지난 무게와 횟수가 그대로 채워지고, 떡짐 회원도 한꺼번에 늘어요.</p><button class="btn primary wide" onClick=${() => openSheet('import')}><${Icon} name="upload" /> 기록 가져오기</button></section>`;
+  return html`<section class="first"><h2>토마토팜 기록이 있나요?</h2><p>파일을 가져오면 지난 무게와 횟수가 그대로 채워지고, 떡 회원도 한꺼번에 늘어요.</p><button class="btn primary wide" onClick=${() => openSheet('import')}><${Icon} name="upload" /> 기록 가져오기</button></section>`;
 }
 
 function Toast() {

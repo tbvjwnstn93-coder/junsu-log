@@ -66,7 +66,7 @@ export function ImportSheet() {
   const plan = useMemo(() => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over }), [state.bundle, over]);
   const run = () => { applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
   if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="steam" size=${140} /><p>파일을 읽는 중이에요</p></div><//>`;
-  if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>떡짐 가 보기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡짐에도 회원이 늘었어요.</p></div><//>`;
+  if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>회원들 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡 회원도 늘었어요.</p></div><//>`;
   if (state.step === 'check') {
     const { report: r } = state.bundle, add = Object.keys(plan.days).length;
     return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!add && !Object.keys(plan.catalog).length} onClick=${run}>${add}일 가져오기</button>`}>
@@ -91,7 +91,7 @@ export function GoalsSheet() {
   const [goals, setGoals] = useState(settings.value.goals);
   const put = (i, patch) => setGoals(goals.map((g, j) => (j === i ? { ...g, ...patch } : g)));
   const all = MUSCLES.filter(m => m.id !== '유산소').flatMap(m => m.subs.map(s => [s, m.tone]));
-  return html`<${Sheet} full title="주간 목표 세트" sub="떡짐과 달력에서 이번 주에 얼마나 채웠는지 보여 줘요." foot=${html`<button class="btn primary wide" onClick=${() => { saveSettings({ goals: goals.filter(g => g.subs.length && g.label.trim()) }); say('저장했어요'); closeSheet(); }}>저장하기</button>`}>
+  return html`<${Sheet} full title="주간 목표 세트" sub="이번 주에 얼마나 채웠는지 떡으로 보여 줘요." foot=${html`<button class="btn primary wide" onClick=${() => { saveSettings({ goals: goals.filter(g => g.subs.length && g.label.trim()) }); say('저장했어요'); closeSheet(); }}>저장하기</button>`}>
     ${goals.map((g, i) => html`<section class="goal-edit" key=${g.id}>
       <div class="row"><input class="grow" aria-label="목표 이름" value=${g.label} maxlength="20" onInput=${e => put(i, { label: e.currentTarget.value })} /><button class="icon-btn" aria-label=${`${g.label} 목표 지우기`} onClick=${() => setGoals(goals.filter((_, j) => j !== i))}><${Icon} name="trash" size=${20} /></button></div>
       <div class="wrap">${all.map(([s, tone]) => html`<${Chip} tone=${tone} on=${g.subs.includes(s)} onClick=${() => put(i, { subs: g.subs.includes(s) ? g.subs.filter(x => x !== s) : [...g.subs, s] })}>${s}<//>`)}</div>

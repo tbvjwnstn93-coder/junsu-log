@@ -1,13 +1,13 @@
 import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
-import { catalog, days, progress, settings } from '../data/store.js';
+import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { MUSCLES, muscleOfSub, toneOf } from '../lib/muscles.js';
-import { MEMBERS, GOODS, STAGES, riceSacks } from '../lib/gym.js';
+import { GOODS, GYM_NAMES, MEMBERS, NAME_MAX, STAGES, riceSacks } from '../lib/gym.js';
 import { dayMuscles, isDone } from '../lib/workout.js';
-import { openSheet, today, user } from './state.js';
+import { closeSheet, openSheet, say, today, user } from './state.js';
 import { Icon } from './icons.js';
-import { Sticker, cx } from './bits.js';
+import { Sheet, Sticker, cx } from './bits.js';
 
 const week = signal(0);            // 0은 이번 주, -1은 지난주
 
@@ -15,7 +15,7 @@ export function GymTab() {
   const p = progress.value;
   const name = user.value?.displayName?.trim();
   return html`<div class="gym-tab">
-    <header class="gym-head"><h1>떡짐</h1><p>${name ? `${name} 관장, ` : ''}운동 ${p.workouts}일째, 회원 ${p.members.length + 1}명</p></header>
+    <header class="gym-head"><h1><button aria-label=${`${settings.value.gymName}, 이름 바꾸기`} onClick=${() => openSheet('sign')}>${settings.value.gymName}<${Icon} name="pencil" size=${20} /></button></h1><p>${name ? `${name} 관장, ` : ''}운동 ${p.workouts}일째, 회원 ${p.members.length + 1}명</p></header>
     <${Scene} p=${p} />
     <${NextGift} p=${p} />
     <${Week} />
@@ -39,7 +39,7 @@ function Scene({ p }) {
   const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
   const info = {
     stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, part: todayPart(),
-    workouts: p.workouts, risen: p.risen, hour: new Date().getHours(), month: new Date().getMonth() + 1,
+    workouts: p.workouts, risen: p.risen, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
   };
   useEffect(() => {
     let dead = false;
@@ -56,7 +56,7 @@ function Scene({ p }) {
   useEffect(() => { api.current?.update(info); }, [JSON.stringify(info)]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.id]);
   return html`<div class=${cx('scene', state)}>
-    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡짐 그림" />` : html`<canvas ref=${canvas} aria-label="떡짐. 회원과 기구를 누르면 말을 걸어요" role="img"></canvas>`}
+    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : html`<canvas ref=${canvas} aria-label="떡 체육관. 회원과 기구를 누르면 말을 걸어요" role="img"></canvas>`}
     ${state === 'loading' && html`<div class="scene-wait"><${Sticker} name="steam" size=${96} /><span>문 여는 중</span></div>`}
     ${bubble && html`<div class="bubble" key=${bubble.id} style=${`left:${bubble.x}%;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
@@ -72,7 +72,7 @@ function lineFor(hit, now, p) {
     return n ? `이번 주 ${hit.id} ${n}세트` : last ? `${hit.id}, ${last.ago}일째 쉬는 중` : `${hit.id} 기록이 아직 없어요`;
   }
   if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return pickLine(m.says); }
-  if (hit.kind === 'goods') { const g = GOODS.find(x => x.id === hit.id); hit.name = g.name; return hit.id === 'trophy' ? `지금까지 떡상 ${p.risen}번` : `${g.at}번째 운동 날에 들어왔어요`; }
+  if (hit.kind === 'goods') { const g = GOODS.find(x => x.id === hit.id); hit.name = g.name; return hit.id === 'trophy' ? `지금까지 떡상 ${p.risen}번` : hit.id === 'neon' ? '이름 옆 연필을 누르면 간판을 바꿀 수 있어요' : `${g.at}번째 운동 날에 들어왔어요`; }
   hit.name = '쑥떡이';
   return pickLine(ssukLines(now, p));
 }
@@ -88,6 +88,17 @@ function ssukLines(now, p) {
   if (p.risen) lines.push(`떡상 ${p.risen}번. 어깨가 떡 벌어지고 있어요.`);
   if (now.total >= 60) lines.push(`이번 주 ${now.total}세트. 떡심이 대단해요.`);
   return lines;
+}
+
+// 간판 바꾸기. 추천 이름을 고르거나 직접 짓는다.
+export function SignSheet() {
+  const [name, setName] = useState(settings.value.gymName), v = name.trim();
+  const hang = e => { e?.preventDefault(); if (!v) return; saveSettings({ gymName: v }); closeSheet(); say('간판을 새로 걸었어요'); };
+  return html`<${Sheet} title="간판 바꾸기" foot=${html`<button class="btn primary wide" disabled=${!v} onClick=${hang}>이 이름으로 걸기</button>`}>
+    <div class="sign" aria-hidden="true"><b style=${`--n:${Math.max(3, v.length)}`}>${v || '이름'}</b></div>
+    <form onSubmit=${hang}><input aria-label="체육관 이름" value=${name} maxlength=${NAME_MAX} placeholder="직접 짓기" onInput=${e => setName(e.currentTarget.value)} /></form>
+    <ul class="cards">${GYM_NAMES.map(n => html`<li><button class=${cx('gym-row', v === n.name && 'on')} aria-pressed=${v === n.name} onClick=${() => setName(n.name)}><span>${n.name}<small>${n.why}</small></span>${v === n.name && html`<${Icon} name="check" size=${20} />`}</button></li>`)}</ul>
+  <//>`;
 }
 
 function NextGift({ p }) {

@@ -3,7 +3,7 @@ import * as T from '../vendor/three.js';
 import * as M from '../src/scene/tteok.js';
 import { Batch, clay, disc, lump, painted, rbox, seeded, shade } from '../src/scene/kit.js';
 
-await document.fonts.load('20px Tteok', '합격떡짐Zz?!');
+await document.fonts.load('20px Tteok', '합격Zz?!');
 const canvas = document.getElementById('c');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;

@@ -76,12 +76,16 @@ const MAKE = {
     const puffs = Array.from({ length: 6 }, () => { const p = makePuff(0.6); g.add(p); return p; });
     return { group: at(g, 3.05, 0, 3.08), hit: [1.9, 0.6, 1.9], seat: V(3.05, 0, 3.08), tick: t => puffs.forEach((p, i) => { const k = (t * 0.2 + i / 6) % 1, a = i * 2.2; p.position.set(Math.cos(a) * 0.4 + 0.52, 0.45 + k * 1.2, Math.sin(a) * 0.4 - 0.52 + Math.sin(t + i) * 0.05); if (i % 2) p.position.set(p.position.z, p.position.y, p.position.x); p.scale.setScalar(0.7 + k * 1.5); p.material.opacity = Math.sin(k * PI) * 0.5; }) };
   },
-  neon() {
-    const draw = (c, on) => { c.font = '0.5px Tteok, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; c.shadowColor = on ? '#ff4f93' : 'transparent'; c.shadowBlur = on ? 26 : 0; c.lineWidth = 0.05; c.strokeStyle = on ? '#ff5c9c' : '#e58aac'; c.strokeText('떡짐', 0.8, 0.6); c.shadowBlur = 0; c.fillStyle = on ? '#fff2f7' : '#fbdbe6'; c.fillText('떡짐', 0.8, 0.6); };
-    const p = painted(1.6, 0.86, draw, 220); p.paint(true);
-    const g = new T.Group(), m = new T.Mesh(new T.PlaneGeometry(1.6, 0.86), new T.MeshBasicMaterial({ map: p.tex, transparent: true })), b = new Batch();
+  neon(info) {
+    const W = 1.6, draw = (c, name) => {
+      let size = 0.5; c.font = `${size}px Tteok, NSR, sans-serif`; const w = c.measureText(name).width; if (w > 1.3) { size *= 1.3 / w; c.font = `${size}px Tteok, NSR, sans-serif`; } // 긴 이름은 간판에 맞춰 줄인다
+      c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round'; const y = 0.42 + size * 0.36;
+      c.shadowColor = '#ff4f93'; c.shadowBlur = 26; c.lineWidth = size * 0.1; c.strokeStyle = '#ff5c9c'; c.strokeText(name, W / 2, y); c.shadowBlur = 0; c.fillStyle = '#fff2f7'; c.fillText(name, W / 2, y);
+    };
+    const p = painted(W, 0.86, draw, 220); let shown = info.name; p.paint(shown);
+    const g = new T.Group(), m = new T.Mesh(new T.PlaneGeometry(W, 0.86), new T.MeshBasicMaterial({ map: p.tex, transparent: true })), b = new Batch();
     m.position.z = 0.09; b.add(rbox(1.62, 0.7, 0.07, 0.05), '#4a5642', 0, -0.02, 0); g.add(b.mesh({ cast: false }), m);
-    return { group: at(g, 2.42, 2.52, -HALF + 0.06), hit: [1.7, 0.9, 0.3], center: true, tick: (t, i) => { const k = i.lamp && (t % 7 > 6.7) && Math.sin(t * 60) > 0 ? 0.6 : 1; m.material.color.setScalar(k * (i.lamp ? 1.08 : 1)); } };
+    return { group: at(g, 2.42, 2.52, -HALF + 0.06), hit: [1.7, 0.9, 0.3], center: true, wear: i => { if (i.name !== shown) p.paint(shown = i.name); }, tick: (t, i) => { const k = i.lamp && (t % 7 > 6.7) && Math.sin(t * 60) > 0 ? 0.6 : 1; m.material.color.setScalar(k * (i.lamp ? 1.08 : 1)); } };
   },
   aquarium() {
     // 수정과 어항: 곶감 물고기와 잣
@@ -101,7 +105,7 @@ const MAKE = {
     b.add(tube(0.045, 3.6, 10), WOOD, -0.2, 0, 0, { rz: PI / 2 });
     for (let i = 0; i < 4; i++) { const x = -1.45 + i * 0.86, n = 3 + (i % 2); b.add(tube(0.012, 0.2 + n * 0.27, 6), '#d9c7a0', x, -0.1 - n * 0.135, 0); for (let k = 0; k < n; k++) { const m = new T.Mesh(lump(0.115, 0.1, 0.115, 0.85, 1, 20, 12), lampMat); m.position.set(x, -0.27 - k * 0.27, 0); fruit.push(m); g.add(m); b.add(new T.ConeGeometry(0.06, 0.035, 5), '#8a6a3a', x, -0.17 - k * 0.27, 0); } }
     g.add(b.mesh()); const light = new T.PointLight('#ffb45e', 0, 6, 1.6); light.position.set(0, -0.6, 0.3); g.add(light);
-    return { group: at(g, -HALF + 1.55, 2.86, -HALF + 1.55, -PI / 4), hit: [2.6, 1.0, 2.6], hang: true, tick: (t, i) => { g.rotation.x = Math.sin(t * 0.8) * 0.03; lampMat.emissiveIntensity = i.lamp ? 0.75 : 0.12; light.intensity = i.lamp * 7; } };
+    return { group: at(g, -HALF + 1.7, 3.05, -HALF + 1.7, PI / 4), hit: [2.6, 1.0, 2.6], hang: true, tick: (t, i) => { g.rotation.x = Math.sin(t * 0.8) * 0.03; lampMat.emissiveIntensity = i.lamp ? 0.75 : 0.12; light.intensity = i.lamp * 7; } };
   },
   statue(info) {
     const g = new T.Group(), b = new Batch(), s = makeSsuk({ muscle: 1, mood: 'smile' }), gold = new T.MeshStandardMaterial({ color: '#efbb45', roughness: 0.32, metalness: 0.15 });
