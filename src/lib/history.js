@@ -1,20 +1,35 @@
 import { competes, isDone } from './workout.js';
 import { toKg } from './units.js';
-import { itemGym } from './sessions.js';
+import { sessions } from './sessions.js';
 
-// 종목별 지난 기록. { [exId]: [{ date, gym, sets, memo }, ...] } 최신이 앞에 온다.
+function append(record, part) {
+  record.sets = record.sets.concat(part.sets);
+  if (part.memo) record.memo = [record.memo, part.memo].filter(Boolean).join(' / ');
+}
+
+// 그래프에는 날짜마다 한 점을 찍는다. 같은 종목을 여러 회차에 했다면 자동 입력에 쓸 회차별 기록도 남긴다.
 export function buildHistory(days) {
   const out = {};
-  const dates = Object.keys(days).sort().reverse();
-  for (const date of dates) {
-    const day = days[date];
-    for (const it of day?.items ?? []) {
-      const sets = it.sets.filter(isDone);
-      if (!sets.length) continue;
-      const list = (out[it.ex] ??= []);
-      const same = list[list.length - 1];
-      if (same?.date === date) { same.sets = [...same.sets, ...sets]; if (it.memo) same.memo = [same.memo, it.memo].filter(Boolean).join(' / '); }
-      else list.push({ date, gym: itemGym(day, it), sets, memo: it.memo ?? '' });
+  for (const date of Object.keys(days).sort().reverse()) {
+    if (!days[date]?.items?.length) continue;
+    for (const { items, gym } of sessions(days[date])) {
+      const rows = new Map();
+      for (const it of items) {
+        const sets = it.sets.filter(isDone);
+        if (!sets.length) continue;
+        const part = { date, gym, sets, memo: it.memo ?? '' };
+        if (rows.has(it.ex)) append(rows.get(it.ex), part);
+        else rows.set(it.ex, part);
+      }
+      for (const [id, part] of rows) {
+        const list = (out[id] ??= []), same = list.at(-1);
+        if (same?.date !== date) { list.push(part); continue; }
+        // 회차는 최신순, 하루 전체의 세트와 메모는 운동한 순서대로 둔다.
+        same.runs ??= [{ ...same }];
+        same.runs.unshift(part);
+        if (same.gym !== gym) same.gym = null;
+        append(same, part);
+      }
     }
   }
   return out;
@@ -22,15 +37,18 @@ export function buildHistory(days) {
 
 const NEAR_DAYS = 100 * 864e5;
 
-// 이 날짜 바로 전의 기록. 같은 헬스장 기록이 석 달 안에 있으면 그쪽을 먼저 쓴다.
+// 이전 날짜의 회차 중 같은 헬스장에서 100일 안에 한 것이 있으면 우선한다.
 export function lastRecord(history, exId, before, gym = null) {
-  const list = (history[exId] ?? []).filter(h => h.date < before);
-  if (!list.length) return null;
-  if (gym && list[0].gym !== gym) {
-    const same = list.find(h => h.gym === gym);
-    if (same && Date.parse(before) - Date.parse(same.date) <= NEAR_DAYS) return same;
+  let latest = null;
+  for (const h of history[exId] ?? []) {
+    if (h.date >= before) continue;
+    const runs = h.runs ?? [h];
+    latest ??= runs[0];
+    if (!gym || Date.parse(before) - Date.parse(h.date) > NEAR_DAYS) break;
+    const same = runs.find(r => r.gym === gym);
+    if (same) return same;
   }
-  return list[0];
+  return latest;
 }
 
 // 추정 1RM(Epley). RIR을 더해 실패 지점까지의 횟수로 계산하고, 횟수가 많으면 부정확해서 20회까지만 쓴다.

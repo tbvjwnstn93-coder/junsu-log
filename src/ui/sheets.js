@@ -3,7 +3,7 @@ import { catalog, days, history, records, routines, settings, saveSettings, save
 import { addDays, agoText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
 import { bests } from '../lib/history.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
-import { dayMuscles, hasWorkout, newKey } from '../lib/workout.js';
+import { dayMuscles, dayStats, hasWorkout, newKey } from '../lib/workout.js';
 import { asDay, runMeta, runOf, sessions } from '../lib/sessions.js';
 import { num } from '../lib/units.js';
 import { matches, rankExercises } from '../lib/search.js';
@@ -150,7 +150,7 @@ export function MonthGrid({ y, m, picked, onPick, week, focus }) {
     ${weeks.map(w => { const from = w[0].key, sum = week && weeklySets(days.value, catalog.value, from, start); return html`<div class=${cx('week', week && week.picked === from && 'picked', from > today.value && 'later')} role="row">${w.map(({ key, inMonth }) => {
       const all = dayMuscles(days.value[key], catalog.value), cardio = !all.length && hasWorkout(days.value[key]);
       const parts = cardio ? [{ m: '유산소' }] : all.slice(0, 3), risen = records.value[key];
-      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future', focus && !all.some(p => p.m === focus) && 'dim')} aria-label=${`${longDate(key)}${all.length ? `, ${all.map(p => `${p.m} ${p.sets}세트`).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
+      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future', focus && !all.some(p => p.m === focus) && 'dim')} aria-label=${`${longDate(key)}${all.length ? `, ${all.map(p => p.m === '유산소' ? `유산소 ${dayStats(days.value[key]).minutes}분` : `${p.m} ${p.sets}세트`).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
         <span>${dayOf(key)}</span>
         ${parts.length ? html`<i class="cake" data-n=${parts.length}>${parts.map(p => html`<u data-tone=${toneOf(p.m)} class=${cx(p.m.length > 2 && 'long', focus && p.m !== focus && 'faint')}>${p.m}</u>`)}</i>` : html`<i class="crumb"></i>`}
         ${risen && html`<b class="rise-dot"></b>`}

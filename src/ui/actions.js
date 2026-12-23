@@ -6,7 +6,12 @@ import { itemGym, nextRun, openRun, runMeta, runOf, setRun, tidyRuns } from '../
 import { active, buzz, date, minute, pad, run, say, today } from './state.js';
 import { startRest, stopRest } from './timer.js';
 
-const edit = fn => updateDay(date.value, d => { fn(d); tidyRuns(d); });
+const edit = (fn, key = date.value) => updateDay(key, d => {
+  // 편집 전에는 옛 버전에서 남은 종료 시각을, 편집 후에는 마지막 완료를 푼 회차의 종료 시각을 지운다.
+  if (d.runs) tidyRuns(d);
+  fn(d);
+  tidyRuns(d);
+});
 const find = (d, k) => d.items.find(it => it.k === k);
 export const dayNow = () => days.value[date.value];
 
@@ -94,13 +99,25 @@ export function moveItem(k, step) {
   });
 }
 export function swapExercise(k, ex) {
+  // 새 종목을 목록에 넣기 전에 검사한다. 시간과 횟수는 서로 바꿔 읽을 수 없다.
+  const item = dayNow()?.items.find(it => it.k === k);
+  if (!item) { say('이 종목이 기록에서 사라졌어요.'); return false; }
+  const time = (catalog.value[ex.id] ?? ex).mode === 'time';
+  const done = item.sets.filter(isDone);
+  if (done.some(s => (s.sec !== undefined || s.km != null) !== time)) {
+    say(time ? '마친 세트가 있어요. 횟수로 적는 종목을 골라 주세요.' : '마친 세트가 있어요. 시간으로 적는 종목을 골라 주세요.');
+    return false;
+  }
   const mine = own(ex);
   edit(d => {
-    const it = find(d, k), done = it.sets.filter(isDone);
-    const last = lastRecord(history.value, mine.id, d.date, itemGym(d, it));
+    const it = find(d, k);
     it.ex = mine.id;
-    if (!done.length) it.sets = newItem(mine, last?.sets).sets;
+    if (!done.length) {
+      const last = lastRecord(history.value, mine.id, d.date, itemGym(d, it));
+      it.sets = newItem(mine, last?.sets).sets;
+    }
   });
+  return true;
 }
 export const setItemMemo = (k, memo) => edit(d => { const it = find(d, k); if (memo.trim()) it.memo = memo; else delete it.memo; });
 export const setRunMemo = (n, memo) => edit(d => setRun(d, n, { memo }));
@@ -117,14 +134,20 @@ export function finishRun(n) {
   stopRest(); buzz();
 }
 
-// 유산소 적기. 하는 중인 운동이 있으면 그 안에, 없으면 유산소만 한 회차로 넣고 바로 마친다.
-export function addCardio(ex, { sec, km = null, eff = null, memo = '' }) {
-  const mine = own(ex), live = date.value === today.value, day = dayNow(), n = fillRun();
-  const alone = !day?.items.some(inRun(n));
+// 말랑짐에서 열면 기록 탭에서 보던 날짜와 고치던 회차를 따르지 않는다.
+export function cardioTarget(fromGym = false) {
+  const key = fromGym ? today.value : date.value, day = days.value[key];
+  const n = (fromGym ? openRun(day, key, key, minute.value) : runNow()) ?? nextRun(day);
+  return { key, n, alone: !day?.items.some(inRun(n)) };
+}
+
+// 입력창에 안내한 날짜와 회차에 저장한다. 유산소만 한 회차는 바로 마친다.
+export function addCardio(ex, { sec, km = null, eff = null, memo = '' }, { key, n, alone } = cardioTarget()) {
+  const mine = own(ex), live = key === today.value;
   edit(d => {
     put(d, { k: newKey(), ex: mine.id, sets: [{ sec, km, ok: 1, ...(eff ? { eff } : {}), ...(live ? { at: Date.now() } : {}) }], ...(memo.trim() ? { memo: memo.trim() } : {}) }, n);
     if (alone && live) setRun(d, n, { end: Date.now() });
-  });
+  }, key);
   batch(() => { if (alone) run.value = null; active.value = null; pad.value = null; });
   buzz();
   return { n, alone };

@@ -7,10 +7,12 @@
 
 const isDone = s => !!s.ok;
 export const runOf = it => it.n ?? 1;
+const hasDone = (day, n) => day.items.some(it => runOf(it) === n && it.sets.some(isDone));
 
 export function runMeta(day, n) {
   const r = day?.runs?.[n];
-  return { gym: (n === 1 ? day?.gym : r?.gym) ?? null, memo: (n === 1 ? day?.memo : r?.memo) ?? '', end: r?.end ?? null };
+  // 이전 버전에서 마지막 완료를 푼 뒤 남은 종료 시각도 무시한다.
+  return { gym: (n === 1 ? day?.gym : r?.gym) ?? null, memo: (n === 1 ? day?.memo : r?.memo) ?? '', end: r?.end && hasDone(day, n) ? r.end : null };
 }
 
 export function setRun(day, n, patch) {
@@ -52,7 +54,7 @@ export function isClosed(s, date, today, now) {
   const did = s.items.some(it => it.sets.some(isDone));
   if (date > today) return false;
   if (date < today) return did || (!s.items.length && !!s.memo.trim());
-  if (s.end) return true;
+  if (s.end) return did;
   const t = runTimes(s);
   return did && !!t && now - t.to > LEFT_OPEN;
 }
@@ -64,10 +66,10 @@ export function openRun(day, date, today, now) {
   return list.findLast(s => !isClosed(s, date, today, now))?.n ?? null;
 }
 
-// 비어 버린 회차의 남은 꼬리표(마친 시각 등)를 치운다.
+// 마지막 완료 세트를 취소하거나 지우면 남은 계획을 같은 회차에서 계속 적는다.
 export function tidyRuns(day) {
-  for (const n of Object.keys(day.runs ?? {})) if (!day.items.some(it => runOf(it) === Number(n))) {
-    if (day.runs[n].end) delete day.runs[n].end;
+  for (const n of Object.keys(day.runs ?? {})) {
+    if (day.runs[n].end && !hasDone(day, Number(n))) delete day.runs[n].end;
     if (!Object.keys(day.runs[n]).length) delete day.runs[n];
   }
   if (day.runs && !Object.keys(day.runs).length) delete day.runs;

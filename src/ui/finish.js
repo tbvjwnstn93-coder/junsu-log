@@ -4,6 +4,7 @@ import { addDays, durationText, longDate, shortDate, shortDateDow } from '../lib
 import { EFFORT, exportText } from '../lib/export-text.js';
 import { compareSets, sameRunBefore, setGap, timeTotal, topSet } from '../lib/finish.js';
 import { lastRecord } from '../lib/history.js';
+import { recordCount } from '../lib/records.js';
 import { toneOf } from '../lib/muscles.js';
 import { riceSacks, unlockedAt } from '../lib/gym.js';
 import { asDay, runOf, sessions, tidyRuns } from '../lib/sessions.js';
@@ -41,7 +42,7 @@ export function SummarySheet({ n = 1 }) {
   if (!one) return null;
   const day = asDay(whole, one), many = runs.length > 1, lifted = one.items.some(it => catalog.value[it.ex]?.mode !== 'time' && it.sets.some(isDone));
   const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {}, isToday = key === today.value;
-  const done = day.items.filter(it => it.sets.some(isDone)), risen = done.filter(it => rec[it.k]).length;
+  const done = day.items.filter(it => it.sets.some(isDone)), risen = recordCount(rec, done);
   const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length, gifts = isToday && one.nth === 1 ? unlockedAt(nth) : [];
   const undone = day.items.reduce((n, it) => n + it.sets.filter(x => !isDone(x)).length, 0);
 

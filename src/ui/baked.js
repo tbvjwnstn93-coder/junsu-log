@@ -2,6 +2,7 @@ import { html, useEffect, useState } from '../../vendor/preact.js';
 import { catalog, records } from '../data/store.js';
 import { durationText } from '../lib/dates.js';
 import { toneOf } from '../lib/muscles.js';
+import { recordCount } from '../lib/records.js';
 import { asDay, runTimes } from '../lib/sessions.js';
 import { dayMuscles, dayStats, isDone, spanOf } from '../lib/workout.js';
 import { Layer } from './finish.js';
@@ -35,8 +36,10 @@ export function Baked({ day, s, many, wide }) {
   const [open, setOpen] = useState(wide), [layer, setLayer] = useState(null);
   useEffect(() => setOpen(wide), [wide]);
   const isToday = day.date === today.value, done = s.items.filter(it => it.sets.some(isDone));
+  // 다른 회차가 열려 있어도 미완료 세트만 남은 회차로 돌아갈 수 있다.
+  if (!done.length && s.items.length) return html`<button class="btn wide" onClick=${() => { run.value = s.n; }}>${s.nth}번째 운동 이어서 기록하기</button>`;
   if (!done.length) return s.memo ? html`<p class="ex-memo">${s.memo}</p>` : null;
-  const part = asDay(day, s), stats = dayStats(part), rec = records.value[day.date] ?? {}, risen = done.filter(it => rec[it.k]).length;
+  const part = asDay(day, s), stats = dayStats(part), rec = records.value[day.date] ?? {}, risen = recordCount(rec, done);
   const title = many ? `${s.nth}번째 운동` : isToday ? '오늘 운동, 잘 쪄졌어요' : '이날의 운동';
   if (!open) return html`<${BakedRow} day=${day} s=${s} title=${title} onClick=${() => setOpen(true)} />`;
   return html`<section class=${cx('baked', isToday && 'fresh')}>

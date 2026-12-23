@@ -1,5 +1,5 @@
 import { addDays, daysBetween, dow, weekStart } from './dates.js';
-import { counts } from './workout.js';
+import { counts, countsStrength } from './workout.js';
 
 // 주간 부위별 세트 수. 준비세트와 시간으로 적는 종목은 빼고 센다. 유산소는 cardio에 몇 번, 몇 분인지 따로 모은다.
 export function weeklySets(days, catalog, anyDate, startDow = 0) {
@@ -12,7 +12,7 @@ export function weeklySets(days, catalog, anyDate, startDow = 0) {
     for (const it of day?.items ?? []) {
       const ex = catalog[it.ex];
       if (!ex) continue;
-      const n = ex.mode === 'time' ? 0 : it.sets.filter(counts).length;
+      const n = ex.mode === 'time' ? 0 : it.sets.filter(countsStrength).length;
       if (it.sets.some(s => s.ok)) any = true;
       if (ex.mode === 'time' && it.sets.some(s => s.ok)) {
         cardio.times++;

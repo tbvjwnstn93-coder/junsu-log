@@ -24,6 +24,7 @@ export const emptyDay = date => ({ date, gym: null, memo: '', items: [] });
 
 export const isDone = s => !!s.ok;
 export const counts = s => isDone(s) && setType(s) !== 'warmup';      // 주간 세트에 넣는 세트
+export const countsStrength = s => counts(s) && s.sec === undefined;
 export const competes = s => isDone(s) && ['work', 'drop'].includes(setType(s)); // 기록 비교에 쓰는 세트
 
 export const doneSets = day => (day?.items ?? []).flatMap(it => it.sets.filter(isDone));
@@ -42,7 +43,7 @@ export function dayStats(day) {
     for (const s of done) {
       if (s.sec) minutes += s.sec / 60;
       if (s.km) km += s.km;
-      if (counts(s) && s.sec === undefined) sets++;
+      if (countsStrength(s)) sets++;
       if (s.w && s.r) volume += toKg(s.w, s.u) * s.r;
       if (s.at) (at[runOf(it)] ??= []).push(s.at);
     }

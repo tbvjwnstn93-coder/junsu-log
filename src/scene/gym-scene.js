@@ -19,6 +19,18 @@ const REST = 0.13;                           // 쉬고 있을 때 숨 쉬는 폭
 
 const rest = (ms = 0) => new Promise(r => setTimeout(r, ms));
 
+// 운동 중에는 쑥떡이가 기구 그룹 안에 있다. 성장하면 그 부모에서 떼고 그림자는 계속 쓴다.
+export function updateSsuk(scene, previous, stage) {
+  if (previous?.look === stage.name) return previous;
+  const g = makeSsuk({ muscle: stage.muscle, dough: stage.muscle === 0 });
+  g.scale.setScalar(SSUK_K);
+  const sh = previous?.sh ?? shade(1.6, 1.4, 0.3);
+  previous?.g.removeFromParent();
+  scene.add(g);
+  if (!previous) scene.add(sh);
+  return { id: 'ssuk', g, sh, look: stage.name, seed: 0 };
+}
+
 export async function mountGym(canvas, first, { onTap = () => {}, reduced = false, still = false, now: clockNow } = {}) {
   await Promise.all([document.fonts?.load('20px Tteok', `${first.name ?? ''}가슴등어깨하체둔근이두삼두복근유산소합격0123456789`)].map(p => p?.catch?.(() => {})));
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
@@ -53,8 +65,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     if (!shelf && (goods.has('radio') || goods.has('trophy'))) scene.add(shelf = buildShelf());
     if (info.month === 12 && !tree) { tree = buildTree(); tree.group.position.set(-HALF + 0.86, 0, -HALF + 0.86); scene.add(tree.group); if (goods.has('plant')) goods.get('plant').group.position.set(4.0, 0, 1.62); }
     for (const id of info.members) if (!members.has(id)) { const g = makeMember(id); g.scale.setScalar(K); const sh = shade(1.25, 1.1, 0.26); scene.add(g, sh); members.set(id, { id, g, sh, seed: members.size * 1.7 + 0.6 }); }
-    const look = `${info.stage.name}`;
-    if (!ssuk || ssuk.look !== look) { if (ssuk) scene.remove(ssuk.g, ssuk.sh); const g = makeSsuk({ muscle: info.stage.muscle, dough: info.stage.muscle === 0 }); g.scale.setScalar(SSUK_K); const sh = shade(1.6, 1.4, 0.3); scene.add(g, sh); ssuk = { id: 'ssuk', g, sh, look, seed: 0 }; }
+    ssuk = updateSsuk(scene, ssuk, info.stage);
     seat();
   }
 

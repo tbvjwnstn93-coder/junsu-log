@@ -109,6 +109,7 @@ function lineFor(hit, { now, p, info }) {
   if (hit.kind === 'station') {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id];
     hit.name = STATION[hit.id];
+    if (hit.id === '유산소' && now.cardio.minutes) return `이번 주 유산소 ${now.cardio.minutes}분`;
     return n ? `이번 주 ${hit.id} ${n}세트` : last ? `${hit.id}, ${last.ago}일째 쉬는 중` : `${hit.id} 기록이 아직 없어요`;
   }
   if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return hit.role === 'cheer' ? pickLine(CHEERS) : hit.role === 'aid' ? SPOTS[info.part] : pickLine(m.says); }
@@ -123,6 +124,7 @@ function ssukLines(now, p, mode) {
   const soft = (p.stage.name.charCodeAt(p.stage.name.length - 1) - 0xac00) % 28 === 0; // 받침이 없으면 '예요'
   const lines = [`지금 단계는 '${p.stage.name}'${p.stage.note ? `. ${p.stage.note}` : soft ? '예요.' : '이에요.'}`];
   if (parts.length && mode === 'after') lines.push(`오늘은 ${parts[0].m} 운동을 제일 많이 했어요. ${parts[0].m === '유산소' ? '개운해요.' : `${parts[0].sets}세트예요.`}`, '한 세트만 더 하고 갈게요.');
+  else if (parts[0]?.m === '유산소') lines.push(`오늘 유산소 ${dayStats(day).minutes}분. 잘 쪄지는 중이에요.`);
   else if (parts.length) lines.push(`오늘 ${parts[0].m} ${parts[0].sets}세트. 잘 쪄지는 중이에요.`, '물 한 모금 하고 와요.');
   else if (last?.[1].ago >= 3) lines.push(`${last[0]}, ${last[1].ago}일째 쉬었어요. 슬슬 부를까요?`);
   if (h >= 22 || h < 4) lines.push('이 시간에도 왔네요. 끝나고 바로 자기예요.');
@@ -140,7 +142,7 @@ function Today() {
   const parts = cur ? dayMuscles(cur, catalog.value).map(p => p.m).slice(0, 2).join(', ') : '';
   return html`<section class="today">
     ${done.map(s => html`<${BakedRow} key=${s.n} day=${day} s=${s} icon="right" title=${list.length > 1 ? `${s.nth}번째 운동` : '오늘 운동, 잘 쪄졌어요'} onClick=${() => go()} />`)}
-    <div class="start-main"><button class=${cx('btn big grow', (cur || !done.length) && 'primary')} onClick=${() => go(!cur && done.length ? nextRun(day) : null)}><${Icon} name=${cur ? 'dumbbell' : 'plus'} /> ${cur ? '이어서 기록하기' : done.length ? '한 번 더 기록하기' : '기록하기'}</button><button class="btn big" onClick=${() => openSheet('cardio')}><${Icon} name="run" /> 유산소</button></div>
+    <div class="start-main"><button class=${cx('btn big grow', (cur || !done.length) && 'primary')} onClick=${() => go(!cur && done.length ? nextRun(day) : null)}><${Icon} name=${cur ? 'dumbbell' : 'plus'} /> ${cur ? '이어서 기록하기' : done.length ? '한 번 더 기록하기' : '기록하기'}</button><button class="btn big" onClick=${() => openSheet('cardio', { fromGym: true })}><${Icon} name="run" /> 유산소</button></div>
     <p>${cur ? `지금 ${[parts, statWords(dayStats(cur))].filter(Boolean).join(' ') || '종목을 고르는 중'}` : !done.length && rested.length ? `오래 쉰 부위: ${rested.map(([m, v]) => `${m} ${v.ago}일`).join(', ')}` : ''}</p>
   </section>`;
 }

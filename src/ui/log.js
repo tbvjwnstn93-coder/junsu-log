@@ -2,6 +2,7 @@ import { html, useEffect, useMemo, useRef, useState } from '../../vendor/preact.
 import { days, catalog, history, records, routines, settings } from '../data/store.js';
 import { addDays, agoText, dow, longDate, monthOf, dayOf, shortDateDow } from '../lib/dates.js';
 import { judge, lastRecord, target } from '../lib/history.js';
+import { earlierForRecord } from '../lib/records.js';
 import { dayMuscles, dayStats, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
 import { asDay, nextRun, runMeta, sessions } from '../lib/sessions.js';
 import { EFFORT } from '../lib/export-text.js';
@@ -164,8 +165,8 @@ function SetPanel({ it, i, ex, day, card }) {
   const s = it.sets[i], done = isDone(s), assist = ex.basis === 'assist';
   const [kinds, showKinds] = useState(false), [lack, setLack] = useState(null);
   useEffect(() => { setLack(null); showKinds(false); }, [i, it.k]);
-  const past = useMemo(() => (history.value[ex.id] ?? []).filter(h => h.date < day.date).flatMap(h => h.sets), [history.value, ex.id, day.date]);
-  const earlier = past.length ? [...past, ...it.sets.slice(0, i).filter(isDone)] : [];
+  const whole = days.value[day.date] ?? day;
+  const earlier = useMemo(() => earlierForRecord(history.value, whole, it, i), [history.value, whole, it, i]);
   const time = ex.mode === 'time';
 
   const finish = rir => {

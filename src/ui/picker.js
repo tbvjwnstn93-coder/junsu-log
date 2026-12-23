@@ -1,6 +1,7 @@
 import { html, useMemo, useRef, useState } from '../../vendor/preact.js';
 import { catalog, days, history, settings } from '../data/store.js';
 import { agoText } from '../lib/dates.js';
+import { lastRecord } from '../lib/history.js';
 import { DEFAULTS } from '../lib/defaults.js';
 import { MUSCLES, toneOf, TYPES, typeLabel, BASES } from '../lib/muscles.js';
 import { BRANDS, brandLabel } from '../lib/brands.js';
@@ -38,7 +39,7 @@ export function PickerSheet({ swap = null }) {
   const box = useRef(null);
 
   const pick = (ex, stay) => {
-    if (swap) { A.swapExercise(swap, ex); closeSheet(2); return; }
+    if (swap) { if (A.swapExercise(swap, ex)) closeSheet(2); return; }
     const [k] = A.addExercises([ex], { stay });
     if (stay) { setAdded([...added, ex.id]); say(`${ex.name}, 넣었어요`, { ms: 1400 }); return; }
     closeSheet();
@@ -59,7 +60,7 @@ export function PickerSheet({ swap = null }) {
     </div>
     <div class="find-info"><span>${list.length}종목</span>${dirty && html`<button class="link" onClick=${() => { setQ(''); set({ m: null, brand: null, type: null, here: false }); }}>조건 지우기</button>`}</div>
     <ul class="ex-list">
-      ${list.slice(0, limit).map(ex => html`<${Row} key=${ex.id} ex=${ex} inDay=${here.has(ex.id)} onPick=${() => pick(ex, false)} onStay=${swap ? null : () => pick(ex, true)} />`)}
+      ${list.slice(0, limit).map(ex => html`<${Row} key=${ex.id} ex=${ex} gymId=${gymId} inDay=${here.has(ex.id)} onPick=${() => pick(ex, false)} onStay=${swap ? null : () => pick(ex, true)} />`)}
       ${list.length > limit && html`<li><button class="btn wide" onClick=${() => setLimit(limit + 80)}>${list.length - limit}종목 더 보기</button></li>`}
     </ul>
     ${!list.length && html`<div class="none"><${Sticker} name="think" size=${104} /><p>${q ? html`<b>${q}</b>, 아직 없는 종목이에요.` : '이 조건에 맞는 종목이 없어요.'}</p></div>`}
@@ -67,13 +68,14 @@ export function PickerSheet({ swap = null }) {
   <//>`;
 }
 
-function Row({ ex, inDay, onPick, onStay }) {
-  const h = history.value[ex.id], top = h?.[0]?.sets.reduce((a, s) => ((s.w ?? 0) > (a?.w ?? -1) ? s : a), null);
+function Row({ ex, gymId, inDay, onPick, onStay }) {
+  const last = lastRecord(history.value, ex.id, date.value, gymId);
+  const top = last?.sets.reduce((a, s) => ((s.w ?? 0) > (a?.w ?? -1) ? s : a), null);
   return html`<li class=${cx('ex-row', inDay && 'has')} data-tone=${toneOf(ex.m)}>
     <button class="ex-pick" onClick=${onPick}>
       <i class="dot big"></i>
       <span><b>${ex.name}</b><small>${[ex.s ?? ex.m, brandLabel(ex.brand), typeLabel(ex.type)].filter(Boolean).join(', ')}</small></span>
-      ${h ? html`<em>${agoText(h[0].date, today.value)}${top?.r ? html`<small>${top.w == null ? '맨몸' : num(top.w)}×${top.r}</small>` : ''}</em>` : ''}
+      ${last ? html`<em>${agoText(last.date, today.value)}${top?.r ? html`<small>${top.w == null ? '맨몸' : num(top.w)}×${top.r}</small>` : ''}</em>` : ''}
     </button>
     ${onStay && html`<button class="icon-btn add" aria-label=${`${ex.name} 넣고 계속 고르기`} onClick=${onStay}><${Icon} name=${inDay ? 'check' : 'plus'} /></button>`}
   </li>`;
@@ -102,10 +104,15 @@ export function ExerciseSheet({ id, draft = {}, add, swap }) {
     const { base, ...clean } = ex;
     const next = { gyms: [], ...clean, name, id: id ?? `x_${newKey()}` };
     if (next.type === 'cardio') next.mode = 'time'; else delete next.mode;
+    if (swap) { if (A.swapExercise(swap, next)) closeSheet(3); return; }
+    if (old && (old.mode === 'time') !== (next.mode === 'time') && history.value[id]?.length) {
+      say('지난 기록이 있어요. 시간과 횟수를 바꾸려면 새 종목으로 만들어 주세요.');
+      return;
+    }
     // 이름을 바꿔도 트레이닝 로그에서는 같은 종목으로 이어지도록 원래 이름을 남긴다.
     if (old && old.name !== name && !next.logName) next.logName = old.logName || old.name;
     saveExercises([next]);
-    if (swap) { A.swapExercise(swap, next); closeSheet(3); } else if (add) { A.addExercises([next]); closeSheet(2); } else { say('저장했어요'); closeSheet(); }
+    if (add) { A.addExercises([next]); closeSheet(2); } else { say('저장했어요'); closeSheet(); }
   };
   return html`<${Sheet} full title=${old ? '종목 정보' : '새 종목'} foot=${html`<button class="btn primary wide" disabled=${!ex.name.trim()} onClick=${save}>${old ? '저장하기' : add ? '만들어서 넣기' : '만들기'}</button>`}>
     <div class="form">

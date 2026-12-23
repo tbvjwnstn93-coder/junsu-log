@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MEMBERS, SPOTS, sceneOf } from '../src/lib/gym.js';
+import { MEMBERS, SPOTS, STAGES, sceneOf } from '../src/lib/gym.js';
+import { T as Three } from '../src/scene/kit.js';
+import { updateSsuk } from '../src/scene/gym-scene.js';
 import { CROWD } from '../src/scene/crowd.js';
 import { PARTS, PLACE } from '../src/scene/stations.js';
 
@@ -10,6 +12,22 @@ const set = (at, more) => ({ w: 60, r: 10, ok: 1, at, ...more }), plan = () => (
 const item = (ex, sets, n) => ({ k: ex + (n ?? ''), ex, sets, ...(n ? { n } : {}) });
 const day = (items, more) => ({ date: T, gym: null, memo: '', items, ...more });
 const scene = (d, now = NOW) => sceneOf(d, catalog, T, now);
+
+test('기구에서 성장한 쑥떡이가 다른 기구로 이동해도 예전 모델이 남지 않는다', () => {
+  const room = new Three.Scene(), rack = new Three.Group(), lat = new Three.Group();
+  const old = { look: STAGES[1].name, g: new Three.Group(), sh: new Three.Group() };
+  room.add(rack, lat, old.sh);
+  rack.add(old.g);
+  const grown = updateSsuk(room, old, STAGES[2]);
+  lat.add(grown.g);
+  assert.equal(old.g.parent, null);
+  assert.equal(rack.children.length, 0);
+  assert.equal(grown.g.parent, lat);
+  assert.equal(grown.sh, old.sh);
+  assert.equal(grown.sh.parent, room);
+  assert.equal(updateSsuk(room, grown, STAGES[2]), grown);
+  assert.equal(lat.children.length, 1);
+});
 
 test('운동 전에는 아무도 자리를 옮기지 않는다', () => {
   assert.deepEqual(scene(undefined), { mode: 'before', part: null });

@@ -1,4 +1,4 @@
-import { hasWorkout, counts, dayMuscles, isDone } from './workout.js';
+import { hasWorkout, countsStrength, dayMuscles, isDone } from './workout.js';
 import { openRun, sessions } from './sessions.js';
 import { toKg } from './units.js';
 import { recordCount } from './records.js';
@@ -67,7 +67,7 @@ export function gymProgress(days, records) {
     if (!hasWorkout(day)) continue;
     workouts++;
     risen += recordCount(records[date]);
-    for (const it of day.items) for (const s of it.sets) if (counts(s)) {
+    for (const it of day.items) for (const s of it.sets) if (countsStrength(s)) {
       sets++;
       if (s.w && s.r) volume += toKg(s.w, s.u) * s.r;
     }
