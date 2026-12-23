@@ -1,23 +1,10 @@
-import { T, V, lump, clay, surfacePoints, sprinkle, seeded, Batch, tube, disc, rbox } from './kit.js';
+import { T, V, lump, clay, mochi, surfacePoints, sprinkle, seeded, Batch, tube, disc, rbox } from './kit.js';
 
 // 떡 회원들. 모두 여기서 직접 빚은 모양이다. 앞은 +z, 발바닥은 y=0.
 
-// 떡은 빛을 살짝 머금는다. 가장자리를 밝혀서 말랑해 보이게 한다.
-export function mochi(color, { rim = 0.34, ...opt } = {}) {
-  const m = clay(color, { rough: 0.62, ...opt });
-  m.onBeforeCompile = s => {
-    s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
-      float mochiRim = pow(1.0 - clamp(dot(geometryViewDir, normal), 0.0, 1.0), 2.4);
-      outgoingLight += diffuseColor.rgb * mochiRim * ${rim.toFixed(2)} + vec3(mochiRim * 0.05);
-      #include <opaque_fragment>`);
-  };
-  m.customProgramCacheKey = () => `mochi${rim}`;
-  return m;
-}
-
 const INK = '#2b1d18', CHEEK = '#f58ea6';
-const eyeMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0 });
-const faceMat = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0 });
+const eyeMat = clay('#fff', { rough: 0.22, vertexColors: true });
+const faceMat = clay('#fff', { rough: 0.55, vertexColors: true });
 const GRAIN = new T.SphereGeometry(1, 8, 6); GRAIN.scale(0.042, 0.016, 0.02);
 const CRUMB = new T.IcosahedronGeometry(0.026, 0);
 
@@ -52,8 +39,8 @@ function makeFace(at, { gap = 0.15, size = 1, mood = 'open', cheek = CHEEK, tilt
   else if (mood === 'sleep') b.add(ball, '#7a2c36', 0, my, mz, { s: [0.018 * size, 0.016 * size, 0.01] });
   else if (mood === 'smile') { b.add(new T.CircleGeometry(0.058 * size, 18, Math.PI, Math.PI), '#7a2c36', 0, my + 0.018 * size, mz + 0.006); b.add(arc(0.058 * size, 0.0115 * size, Math.PI), ink, 0, my + 0.018 * size, mz + 0.004, { rz: Math.PI }); }
   else for (const s of [-1, 1]) b.add(arc(0.024 * size, 0.0105 * size, Math.PI), ink, s * 0.024 * size, my + 0.008, mz, { rz: Math.PI });
-  g.add(new T.Mesh(T.mergeGeometries(b.parts), faceMat)); g.rotation.z = tilt;
-  if (e.parts.length) { g.userData.eyes = new T.Mesh(T.mergeGeometries(e.parts), eyeMat); g.add(g.userData.eyes); }
+  g.add(new T.Mesh(b.geometry(), faceMat)); g.rotation.z = tilt;
+  if (e.parts.length) { g.userData.eyes = new T.Mesh(e.geometry(), eyeMat); g.add(g.userData.eyes); }
   return g;
 }
 
@@ -66,8 +53,8 @@ function makeArm(side, mat, { len = 0.2, r = 0.072, bulk = 0 } = {}) {
     const d = r * (1.1 + bulk * 0.95), k = r * (0.9 + bulk * 0.62);
     b.add(ball, '#fff', 0, 0, 0, { s: [d, d * 0.94, d * 0.98] }).add(ball, '#fff', -side * r * 0.1, -len * 0.5, r * bulk * 0.42, { s: [k * 0.96, k * 1.24, k] });
   }
-  const g = new T.Mesh(T.mergeGeometries(b.parts), mat);
-  g.castShadow = true; g.userData.reach = len + r * 0.55;
+  const g = new T.Mesh(b.geometry(), mat);
+  g.castShadow = true; g.userData = { reach: len + r * 0.55, cap: bulk > 0.15 ? r * (1.03 + bulk * 0.9) : r * 0.6 };   // 어깨에서 손까지, 어깨 뒤로 둥글게 나온 길이
   return g;
 }
 
@@ -78,9 +65,9 @@ function assemble({ shape, y, body, face, arms, legs, extra = [], armY, armX, ar
   torso.add(body, ...extra);
   if (face) torso.add(face);
   const A = {};
-  if (arms) [-1, 1].forEach((s, i) => { const a = arms[i]; a.position.set(s * armX, armY, armZ); a.rotation.z = s * spread; torso.add(a); A[s < 0 ? 'l' : 'r'] = a; });
+  if (arms) [-1, 1].forEach((s, i) => { const a = arms[i]; a.position.set(s * armX, armY, armZ); a.userData.home = a.position.clone(); a.rotation.z = s * spread; torso.add(a); A[s < 0 ? 'l' : 'r'] = a; });
   if (legs) root.add(legs);
-  root.userData = { torso, face, eyes: face?.userData.eyes, arms: A, legs, h: y + shape[1], half: shape[0] };
+  root.userData = { torso, face, eyes: face?.userData.eyes, arms: A, legs, h: y + shape[1], half: shape[0], deep: shape[2] };
   return root;
 }
 function feet(color, x = 0.17, r = 0.085, z = 0.03) {
@@ -114,8 +101,7 @@ export function makeSsuk({ muscle = 0.12, mood = 'open', dough = false, band = t
     for (let i = 0; i <= N; i++) { const t = (i / N) * Math.PI * 2, x = S[0] * r * k * pw(Math.sin(t), S[4]) * 1.018, z = S[2] * r * (1 + (k - 1) * 0.55) * pw(Math.cos(t), S[4]) * 1.018; ring.push(V(x, 0, z)); pos.push(x * 1.012, -w / 2, z * 1.012, x * 0.985, w / 2, z * 0.985); }
     for (let i = 0; i < N; i++) { const q = i * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
     const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); bg.setIndex(idx); bg.computeVertexNormals();
-    const bm = clay('#e0457c', { rough: 0.7 }); bm.side = T.DoubleSide;
-    const bandMesh = new T.Mesh(bg, bm); bandMesh.position.y = y0 + by; extra.push(bandMesh);
+    const bandMesh = new T.Mesh(bg, clay('#e0457c', { rough: 0.7 })); bandMesh.position.y = y0 + by; extra.push(bandMesh);
     const knot = new Batch(), kx = S[0] * r * k * 0.86;
     knot.add(new T.SphereGeometry(0.044, 12, 8), '#e0457c', 0, 0, 0).add(rbox(0.05, 0.17, 0.022, 0.01), '#d33b70', 0.055, -0.075, -0.012, { rz: 0.5 }).add(rbox(0.05, 0.14, 0.022, 0.01), '#ec5b8d', 0.012, -0.085, 0.022, { rz: 0.1 });
     const km = knot.mesh({ rough: 0.7 }); km.position.set(kx, y0 + by, -S[2] * r * 0.52); extra.push(km);
@@ -259,7 +245,7 @@ const MAKERS = {
     g.fillStyle = '#fffdf8'; g.fillRect(0, 0, 1312, 48); g.fillStyle = '#d5303d'; g.font = "40px Tteok, sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('합 격', 656, 27); g.fillRect(0, 0, 1312, 3); g.fillRect(0, 45, 1312, 3);
     const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
     const y = 0.17, r = (1 - (y / S[1]) ** (2 / S[3])) ** (S[3] / 2), r2 = (1 - ((y + 0.09) / S[1]) ** (2 / S[3])) ** (S[3] / 2);
-    const band = new T.Mesh(new T.CylinderGeometry(S[0] * r2 * 1.02, S[0] * r * 1.03, 0.092, 48, 1, true, Math.PI), new T.MeshStandardMaterial({ map: tex, roughness: 0.8, side: T.DoubleSide }));
+    const band = new T.Mesh(new T.CylinderGeometry(S[0] * r2 * 1.02, S[0] * r * 1.03, 0.092, 48, 1, true, Math.PI), clay('#fff', { rough: 0.8, map: tex }));
     band.scale.z = S[2] / S[0]; band.position.y = 0.4 + y + 0.045;
     const knot = new Batch().add(rbox(0.06, 0.17, 0.02, 0.01), '#fffdf8', 0.05, -0.07, 0, { rz: 0.5 }).add(rbox(0.06, 0.15, 0.02, 0.01), '#f3ece2', -0.03, -0.08, 0, { rz: -0.35 }).mesh(); knot.position.set(0, 0.4 + y + 0.045, -S[2] * r * 1.03);
     return simple(S, 0.4, body, { mood, faceY: 0.0, gap: 0.14, limb: '#f5ede5', extra: [band, knot] });
@@ -292,6 +278,13 @@ const MAKERS = {
     return simple(S, 0.42, body, { mood, faceY: 0.03, gap: 0.14, limb: '#b8323b', extra: [h, robe, badge] });
   },
 };
+// 팔을 늘여 손을 at(몸통 기준)에 댄다. 늘어나도 어깨 반대쪽으로 삐져나오지 않게 어깨 자리를 맞춘다.
+const DOWN = V(0, -1, 0), way = V(0, 0, 0);
+export function stretch(arm, at) {
+  const { home, reach, cap } = arm.userData, len = way.copy(at).sub(home).length(); way.normalize();
+  const k = Math.max(0.6, (len + cap) / (reach + cap));
+  arm.quaternion.setFromUnitVectors(DOWN, way); arm.scale.set(1, k, 1); arm.position.copy(home).addScaledVector(way, cap * (k - 1));
+}
 export const MEMBER_IDS = Object.keys(MAKERS);
 export const makeMember = (id, opt = {}) => MAKERS[id]({ mood: 'open', ...opt });
 

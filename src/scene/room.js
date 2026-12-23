@@ -31,7 +31,7 @@ export function buildRoom({ reduced } = {}) {
       c.fillStyle = 'rgba(146,104,58,.3)'; c.fillRect(0, y, 8, 0.016);
     }
   }, 128); floor.paint();
-  const f = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshStandardMaterial({ map: floor.tex, roughness: 0.7 }));
+  const f = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), clay('#fff', { rough: 0.7, map: floor.tex }));
   f.rotation.x = -Math.PI / 2; f.position.y = 0.004; f.receiveShadow = true; g.add(f);
 
   // 벽
@@ -47,7 +47,7 @@ export function buildRoom({ reduced } = {}) {
 
   // 문살 창: 왼쪽 벽과 오른쪽 벽에 하나씩
   const sky = painted(1.9, 1.3, paintSky, 170), panes = [];
-  const glass = new T.MeshBasicMaterial({ map: sky.tex });
+  const glass = new T.MeshBasicMaterial({ map: sky.tex, transparent: true });
   const patchTex = painted(2, 1.4, c => { c.fillStyle = '#fff'; for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) c.fillRect(0.1 + i * 0.46, 0.08 + j * 0.64, 0.4, 0.58); }, 96); patchTex.paint();
   const patchMat = new T.MeshBasicMaterial({ map: patchTex.tex, transparent: true, opacity: 0.5, depthWrite: false, color: '#fff3c9' });
   for (const [side, along] of [['x', -1.15], ['z', -2.75]]) {

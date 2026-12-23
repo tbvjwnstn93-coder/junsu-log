@@ -1,4 +1,5 @@
-import { hasWorkout, counts } from './workout.js';
+import { hasWorkout, counts, dayMuscles, isDone } from './workout.js';
+import { openRun, sessions } from './sessions.js';
 import { toKg } from './units.js';
 import { recordCount } from './records.js';
 
@@ -95,3 +96,24 @@ export function unlockedAt(workouts) {
 }
 
 export const riceSacks = volume => Math.floor(volume / RICE_SACK_KG);
+
+// 말랑짐이 지금 어떤 장면인지. 운동 전(before)이면 저마다 운동하고, 하는 중(mid)이면 쑥떡이가 지금 부위의 기구를 쓰고 모두 응원하고,
+// 마친 뒤(after)면 쑥떡이가 그날 가장 많이 한 부위의 기구를 쓰고 그 자리 회원이 보조한다.
+export function sceneOf(day, catalog, today, now) {
+  const n = openRun(day, today, today, now), cur = sessions(day).find(s => s.n === n), partOf = it => catalog[it.ex]?.m ?? null;
+  if (cur?.items.length) {
+    // 마지막으로 마친 세트의 종목. 아직 한 세트도 안 했으면 첫 종목.
+    let last = cur.items[0], at = -1;
+    for (const it of cur.items) for (const s of it.sets) if (isDone(s) && (s.at ?? 0) >= at) { last = it; at = s.at ?? 0; }
+    return { mode: 'mid', part: partOf(last) };
+  }
+  const top = dayMuscles(day, catalog)[0];
+  return top ? { mode: 'after', part: top.m } : { mode: 'before', part: null };
+}
+
+// 응원하는 회원과 보조하는 회원을 눌렀을 때 하는 말
+export const CHEERS = ['하나 더!', '자세 좋아요!', '호흡, 호흡!', '떡심은 지금 붙는 거예요.', '무게 올려도 되겠는데요?', '이번 세트까지 멋지게!', '우리 다 보고 있어요.'];
+export const SPOTS = {
+  가슴: '봉은 제가 받치고 있어요.', 등: '등 뒤는 제가 봐 줄게요.', 어깨: '팔꿈치 높이, 거기 딱 좋아요.', 하체: '뒤에 있으니까 더 앉아도 돼요.', 둔근: '패드 같이 밀어 줄게요.',
+  이두: '반동 쓰면 다 보여요.', 삼두: '팔꿈치는 제가 잡고 있을게요.', 복근: '발은 제가 잡았어요.', 유산소: '거의 다 왔어요!',
+};

@@ -3,7 +3,7 @@ import { catalog, days, progress, saveSettings, settings } from '../data/store.j
 import { kv } from '../data/kv.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
-import { GOODS, GYM_NAMES, MEMBERS, NAME_MAX, STAGES, riceSacks } from '../lib/gym.js';
+import { CHEERS, GOODS, GYM_NAMES, MEMBERS, NAME_MAX, SPOTS, STAGES, riceSacks, sceneOf } from '../lib/gym.js';
 import { dayMuscles, dayStats, isDone } from '../lib/workout.js';
 import { nextRun, openRun, sessions } from '../lib/sessions.js';
 import { closeSheet, goDay, minute, openSheet, run, say, today, user } from './state.js';
@@ -28,22 +28,21 @@ export function GymTab() {
   </div>`;
 }
 
-// 오늘 마지막으로 한 부위. 쑥떡이가 그 기구 앞에 가 있다.
-function todayPart() {
-  const day = days.value[today.value];
-  const items = (day?.items ?? []).filter(it => it.sets.some(isDone));
-  const latest = items.reduce((a, it) => { const at = Math.max(0, ...it.sets.map(s => s.at ?? 0)); return !a || at >= a.at ? { at, m: catalog.value[it.ex]?.m } : a; }, null);
-  return latest?.m ?? null;
-}
-
 // 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
 const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
-const PHOTO = 'gym-photo';
+// 지난번 모습의 사진. 3D가 준비되기 전에 먼저 보여 준다. 처음 여는 기기에는 빈 체육관 사진을 보여 준다.
+const PHOTO = 'gym-photo', FIRST = 'assets/gym-first.webp';
+kv.get(PHOTO).then(v => { if (v) stage.photo ??= v; else new Image().src = FIRST; }).catch(() => {});
+
+// 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
+for (const f of ['vendor/three.js', ...['gym-scene', 'kit', 'room', 'stations', 'goods', 'tteok', 'crowd'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
 
 function makeStage(info) {
-  return stage.making ??= import('../scene/gym-scene.js')
-    .then(m => m.mountGym(stage.canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
-    .then(api => (stage.api = api));
+  if (stage.making) return stage.making;
+  const canvas = stage.canvas, mine = stage.making = import('../scene/gym-scene.js')
+    .then(m => m.mountGym(canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
+    .then(api => { if (stage.making !== mine) { api.stop(); throw new Error('그사이 로그아웃했다'); } return (stage.api = api); });
+  return mine;
 }
 // 로그아웃하면 다음 사람에게 앞사람의 체육관이 보이지 않게 치운다.
 export function closeStage() {
@@ -57,19 +56,19 @@ function takePhoto() {
 
 function Scene({ p }) {
   const box = useRef(null);
-  const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo);
+  const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo ?? FIRST);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart);
   const info = {
-    stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, part: todayPart(),
+    stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, ...sceneOf(days.value[today.value], catalog.value, today.value, minute.value),
     workouts: p.workouts, risen: p.risen, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
   };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
     let gone = false, timer;
-    stage.onTap = hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current.now, latest.current.p); setBubble({ ...hit, text, id: Date.now() }); };
+    stage.onTap = hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current); setBubble({ ...hit, text, id: Date.now() }); };
     if (!stage.canvas) { stage.canvas = document.createElement('canvas'); stage.canvas.setAttribute('role', 'img'); stage.canvas.setAttribute('aria-label', '떡 체육관. 회원과 기구를 누르면 말을 걸어요'); }
     box.current.prepend(stage.canvas);
-    if (!stage.photo) kv.get(PHOTO).then(v => { if (v && !gone) setPhoto(stage.photo = v); }).catch(() => {});
+    if (!stage.photo) kv.get(PHOTO).then(v => { if (v && !gone && !stage.api) setPhoto(stage.photo = v); }).catch(() => {});
     makeStage(info).then(api => {
       if (gone) return;
       api.update(latest.current.info); api.play(); setState('ready');
@@ -85,7 +84,8 @@ function Scene({ p }) {
   useEffect(() => { stage.api?.update(info); }, [JSON.stringify(info)]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.id]);
   return html`<div class=${cx('scene', state)}><div class="scene-spot" ref=${box}></div>
-    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : photo ? html`<img class="scene-photo" src=${photo} alt="" />` : state === 'loading' && html`<div class="scene-wait"><${Sticker} name="steam" size=${96} /><span>문 여는 중</span></div>`}
+    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : photo && html`<img class="scene-photo" src=${photo} alt="" />`}
+    ${state === 'loading' && photo === FIRST && html`<span class="scene-wait" role="status">떡들이 들어오는 중</span>`}
     ${bubble && html`<div class="bubble" key=${bubble.id} style=${`left:${bubble.x}%;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
 }
@@ -102,24 +102,25 @@ function greeting() {
 const STATION = { 가슴: '벤치프레스', 등: '랫풀다운', 하체: '스쿼트랙', 어깨: '덤벨랙', 이두: '바벨컬 존', 삼두: '케이블', 둔근: '힙 머신', 복근: '매트', 유산소: '트레드밀' };
 const pickLine = list => list[Math.floor(Math.random() * list.length)];
 
-function lineFor(hit, now, p) {
+function lineFor(hit, { now, p, info }) {
   if (hit.kind === 'station') {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id];
     hit.name = STATION[hit.id];
     return n ? `이번 주 ${hit.id} ${n}세트` : last ? `${hit.id}, ${last.ago}일째 쉬는 중` : `${hit.id} 기록이 아직 없어요`;
   }
-  if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return pickLine(m.says); }
+  if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return hit.role === 'cheer' ? pickLine(CHEERS) : hit.role === 'aid' ? SPOTS[info.part] : pickLine(m.says); }
   if (hit.kind === 'goods') { const g = GOODS.find(x => x.id === hit.id); hit.name = g.name; return hit.id === 'trophy' ? `지금까지 떡상 ${p.risen}번` : hit.id === 'neon' ? '이름 옆 연필을 누르면 간판을 바꿀 수 있어요' : `${g.at}번째 운동 날에 들어왔어요`; }
   hit.name = '쑥떡이';
-  return pickLine(ssukLines(now, p));
+  return pickLine(ssukLines(now, p, info.mode));
 }
 
-function ssukLines(now, p) {
+function ssukLines(now, p, mode) {
   const day = days.value[today.value], parts = dayMuscles(day, catalog.value), h = new Date().getHours();
   const last = Object.entries(lastTrained(days.value, catalog.value, today.value)).filter(([m, v]) => m !== '유산소' && v.ago < 40).sort((a, b) => b[1].ago - a[1].ago)[0];
   const soft = (p.stage.name.charCodeAt(p.stage.name.length - 1) - 0xac00) % 28 === 0; // 받침이 없으면 '예요'
   const lines = [`지금 단계는 '${p.stage.name}'${p.stage.note ? `. ${p.stage.note}` : soft ? '예요.' : '이에요.'}`];
-  if (parts.length) lines.push(`오늘 ${parts[0].m} ${parts[0].sets}세트. 잘 쪄지는 중이에요.`, '물 한 모금 하고 와요.');
+  if (parts.length && mode === 'after') lines.push(`오늘은 ${parts[0].m} 운동을 제일 많이 했어요. ${parts[0].m === '유산소' ? '개운해요.' : `${parts[0].sets}세트예요.`}`, '한 세트만 더 하고 갈게요.');
+  else if (parts.length) lines.push(`오늘 ${parts[0].m} ${parts[0].sets}세트. 잘 쪄지는 중이에요.`, '물 한 모금 하고 와요.');
   else if (last?.[1].ago >= 3) lines.push(`${last[0]}, ${last[1].ago}일째 쉬었어요. 슬슬 부를까요?`);
   if (h >= 22 || h < 4) lines.push('이 시간에도 왔네요. 끝나고 바로 자기예요.');
   if (p.risen) lines.push(`떡상 ${p.risen}번. 어깨가 떡 벌어지고 있어요.`);

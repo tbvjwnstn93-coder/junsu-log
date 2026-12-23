@@ -1,8 +1,9 @@
 import { T, V, shade } from './kit.js';
 import { HALF, SIZE, buildRoom, lightFor } from './room.js';
-import { PARTS, buildLabels, buildStacks, buildStation, restPose } from './stations.js';
+import { PARTS, assist, buildLabels, buildStacks, buildStation, restPose } from './stations.js';
 import { buildShelf, buildTree, makeGoods } from './goods.js';
 import { blink, makeMember, makeSsuk } from './tteok.js';
+import { CROWD, givePoms, handsUp, makeSign, takePoms } from './crowd.js';
 
 // 떡 체육관 장면. 비스듬히 내려다보는 작은 모형이고, 누르면 그쪽으로 다가간다.
 const K = 1.22, SSUK_K = 1.42;              // 회원과 쑥떡이의 크기
@@ -16,9 +17,12 @@ const HOME = {
 };
 const REST = 0.13;                           // 쉬고 있을 때 숨 쉬는 폭
 
+const rest = (ms = 0) => new Promise(r => setTimeout(r, ms));
+
 export async function mountGym(canvas, first, { onTap = () => {}, reduced = false, still = false, now: clockNow } = {}) {
   await Promise.all([document.fonts?.load('20px Tteok', `${first.name ?? ''}가슴등어깨하체둔근이두삼두복근유산소합격0123456789`)].map(p => p?.catch?.(() => {})));
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
+  renderer.debug.checkShaderErrors = false;   // 셰이더를 하나씩 기다려 확인하지 않는다. 한꺼번에 뒤에서 준비한다
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
   const scene = new T.Scene(), cam = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 80);
 
@@ -28,13 +32,14 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   const lampA = new T.PointLight('#ffc27a', 0, 9, 1.5), lampB = new T.PointLight('#ff9ec0', 0, 6, 1.6); lampA.position.set(-1.6, 3.1, -1.2); lampB.position.set(2.5, 2.4, -3.2);
   scene.add(hemi, key, lampA, lampB);
 
-  const room = buildRoom({ reduced }); scene.add(room.group);
+  // 한꺼번에 만들지 않고 토막마다 쉰다. 그사이에 단추를 눌러도 바로 넘어간다.
+  await rest(); const room = buildRoom({ reduced }); scene.add(room.group); await rest();
   const stations = PARTS.map(buildStation), byPart = new Map(stations.map(s => [s.id, s])); stations.forEach(s => scene.add(s.group));
-  const labels = buildLabels(stations), stacks = buildStacks(stations); scene.add(labels.mesh, stacks.mesh);
+  const labels = buildLabels(stations), stacks = buildStacks(stations); scene.add(labels.mesh, stacks.mesh); await rest();
 
   let info = first, light = lightFor(first.hour), t = 0;
   const goods = new Map(), members = new Map(), extras = [];
-  let ssuk = null, shelf = null, tree = null;
+  let ssuk = null, shelf = null, tree = null, sign = null;
   const live = { lamp: 0 };
 
   function wear() { // 장면을 info에 맞춘다
@@ -53,53 +58,90 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     seat();
   }
 
-  // 누가 어느 기구를 쓰는지 정한다. 오늘 운동한 부위는 쑥떡이 차지다.
+  // 누가 어디에 있는지 정한다. 운동 전(before)에는 저마다 제 기구를 쓰고, 하는 중(mid)에는 쑥떡이만 운동하고 모두 둘러서서 응원한다.
+  // 마친 뒤(after)에는 쑥떡이가 그날 가장 많이 한 부위의 기구를 쓰고, 그 자리 회원이 옆에서 보조한다.
   function seat() {
-    const spill = members.get('injeolmi')?.g.userData.spill; if (spill) spill.visible = info.part === '가슴';
-    for (const s of stations) { s.user = null; const n = info.sets[s.id] ?? 0; s.bar?.userData.load(n ? Math.min(4, 1 + Math.floor(n / 5)) : 1); }
-    const has = id => members.has(id);
-    for (const m of members.values()) {
-      const h = HOME[m.id]; m.mode = 'stand'; m.spot = null;
-      const taken = h.station && (h.station === info.part || (m.id === 'siru' && has('chapssal')) || (m.id === 'yaksik' && has('jeungpyeon') && false));
-      if (h.roll) { m.mode = 'roll'; scene.attach(m.g); continue; }
-      if (h.station && !taken && !(m.id === 'jeungpyeon' && has('yaksik'))) { m.mode = 'train'; const s = byPart.get(h.station); s.user = m; s.group.add(m.g); continue; }
-      scene.add(m.g);
-      if (h.at) { m.spot = [...h.at]; m.sit = h.sit ?? 0; if (m.id === 'siru' && has('chapssal')) m.spot = [0.95, 0.62, 0.75]; if (m.id === 'siru' && !has('chapssal') && taken) m.spot = null; }
-      if (!m.spot) { const s = byPart.get(h.station), p = V(s.place.aside[0], 0, s.place.aside[1]).applyMatrix4(s.group.matrixWorld), q = Math.atan2(s.place.x - p.x, s.place.z - p.z); m.spot = [p.x, p.z, turnToView(q)]; m.sit = 0; m.cheer = true; }
-      else m.cheer = false;
-    }
-    const st = byPart.get(info.part);
+    const st = byPart.get(info.part), cheering = info.mode === 'mid' && st;
+    for (const s of stations) { s.user = s.helper = null; const n = info.sets[s.id] ?? 0; s.bar?.userData.load(n ? Math.min(4, 1 + Math.floor(n / 5)) : 1); }
+    if (sign) sign.group.visible = false;
+    if (cheering) gather(st); else usual(st);
+    const spill = members.get('injeolmi'); if (spill) spill.g.userData.spill.visible = spill.mode !== 'train';
     if (st) { st.user = ssuk; ssuk.mode = 'train'; st.group.add(ssuk.g); }
     else { scene.add(ssuk.g); ssuk.mode = goods.has('sauna') ? 'steam' : 'stand'; ssuk.spot = [2.0, 3.2, 0.7]; ssuk.sit = 0; }
-    for (const m of [...members.values(), ssuk]) { restPose(m.g); m.g.position.set(0, 0, 0); m.g.userData.torso.position.set(0, 0, 0); }
+    [...members.values(), ssuk].forEach((m, i) => {
+      restPose(m.g); m.g.position.set(0, 0, 0); m.g.scale.setScalar(m === ssuk ? SSUK_K : K);
+      const place = `${m.mode}${m.spot ?? ''}${m.g.parent === scene ? '' : m.g.parent.uuid}`;
+      if (m.place && m.place !== place && !reduced && !still) m.pop = -0.045 * i;
+      m.place = place;
+    });
+  }
+  function usual(st) {
+    const has = id => members.has(id);
+    for (const m of members.values()) {
+      const h = HOME[m.id]; m.mode = 'stand'; m.spot = null; m.sit = 0; takePoms(m.g);
+      if (h.roll) { m.mode = 'roll'; scene.add(m.g); continue; }
+      const mine = h.station && !(m.id === 'siru' && has('chapssal')) && !(m.id === 'jeungpyeon' && has('yaksik'));
+      if (mine) { const s = byPart.get(h.station); s.group.add(m.g); if (s === st) { m.mode = 'aid'; s.helper = m; if (s.aid.cheer) givePoms(m.g, s.id); } else { m.mode = 'train'; s.user = m; } continue; }
+      scene.add(m.g); m.spot = [...h.at]; m.sit = h.sit ?? 0;
+    }
+  }
+  function gather(st) {
+    const list = [...members.values()].sort((a, b) => b.g.userData.h - a.g.userData.h), to = V(0, 0, 0.1).applyMatrix4(st.group.matrixWorld);
+    // 먼 자리에는 키 큰 떡, 가까운 자리에는 작은 떡
+    const spots = CROWD[info.part].slice(0, list.length).sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+    list.forEach((m, i) => { const [x, z] = spots[i % spots.length]; scene.add(m.g); m.mode = 'cheer'; m.sit = 0; m.beat = i * 0.9; m.spot = [x, z, turnToView(Math.atan2(to.x - x, to.z - z))]; if (list.length <= 8 || i % 2) givePoms(m.g, info.part); else takePoms(m.g); });
+    const holder = list.find(m => m.g.userData.arms.l);
+    if (!holder) return;
+    if (!sign) sign = makeSign();
+    takePoms(holder.g); holder.g.add(sign.group); sign.holder = holder; sign.wear(info.part); sign.group.visible = true;
+    sign.group.position.set(0, holder.g.userData.h + 0.62, 0.02); sign.group.rotation.y = Math.PI / 4 - holder.spot[2];
   }
   // 고개를 카메라 쪽으로 조금 돌려서 얼굴이 보이게 한다.
-  const turnToView = a => { const d = Math.atan2(Math.sin(a - Math.PI / 4), Math.cos(a - Math.PI / 4)); return Math.PI / 4 + Math.max(-0.9, Math.min(0.9, d)); };
+  const turnToView = (a, most = 0.9) => { const d = Math.atan2(Math.sin(a - Math.PI / 4), Math.cos(a - Math.PI / 4)); return Math.PI / 4 + Math.max(-most, Math.min(most, d)); };
 
   const wp = V(0, 0, 0);
+  // 응원: 파도타기처럼 차례로 뛰면서 팔을 흔든다
+  function cheer(m) {
+    const g = m.g, u = g.userData, [x, z, ry] = m.spot, up = Math.max(0, Math.sin(t * 5 - m.beat)), hop = up * 0.2 + (m.hop > 0 ? Math.sin((1 - m.hop) * Math.PI) * 0.3 : 0);
+    restPose(g); g.position.set(x, 0, z); g.rotation.y = ry;
+    if (u.balls) { u.balls.forEach((ball, i) => { const h = Math.max(0, Math.sin(t * 6 - i * 1.4)); ball.position.set((i - 1) * 0.42, h * 0.3, i === 1 ? 0.12 : 0); ball.rotation.y = 0; ball.userData.torso.scale.set(1.05 - h * 0.08, 0.92 + h * 0.14, 1.05 - h * 0.08); }); return; }
+    g.position.y = hop; if (u.spill) u.spill.position.y = -hop / K; u.torso.scale.set(1.03 - up * 0.05, 0.96 + up * 0.08, 1.03 - up * 0.05);
+    if (!u.arms.l) return;
+    if (sign?.holder === m && sign.group.visible) { handsUp(g, 0.07, 0.17); sign.group.rotation.z = Math.sin(t * 5 - m.beat) * 0.08; return; }
+    handsUp(g, u.half * 0.9 + 0.16, 0.06 + Math.sin(t * 10 - m.beat) * 0.05, Math.sin(t * 5 - m.beat) * 0.08);
+  }
   function pose(m, dt) {
     const g = m.g, u = g.userData, b = Math.sin(t * 2.2 + m.seed);
-    if (m.mode === 'train') return;            // 기구가 움직인다
+    if (m.mode === 'train' || m.mode === 'aid') return;            // 기구가 움직인다
+    if (m.mode === 'cheer') { cheer(m); return; }
     if (m.mode === 'roll') { u.balls.forEach((ball, i) => { const a = t * 0.42 - i * 0.19, x = 1.62 + Math.cos(a) * 0.62, z = 0.55 + Math.sin(a) * 1.9, hop = Math.abs(Math.sin(t * 5 - i * 0.9)); ball.position.set(x, hop * 0.26, z); ball.rotation.y = turnToView(Math.atan2(-Math.sin(a) * 0.62, Math.cos(a) * 1.9)); ball.userData.torso.scale.set(1.06 - hop * 0.08, 0.9 + hop * 0.14, 1.06 - hop * 0.08); }); m.sh.visible = false; return; }
     restPose(g);
     if (m.mode === 'steam') { // 찜기 안에서 쉰다
       const s = goods.get('sauna').seat; g.position.set(s.x, -0.1 + b * 0.012, s.z); g.rotation.y = Math.PI / 4; u.torso.scale.set(1 + b * 0.012, 1 - b * 0.016, 1 + b * 0.012);
       if (u.arms.l) { u.arms.l.rotation.set(-1.45, 0, 0.35); u.arms.r.rotation.set(-1.45, 0, -0.35); } return;
     }
-    const [x, z, ry] = m.spot, jump = m.cheer ? Math.max(0, Math.sin(t * 5 + m.seed)) * 0.2 : m.hop > 0 ? Math.sin((1 - m.hop) * Math.PI) * 0.36 : 0;
+    const [x, z, ry] = m.spot, jump = m.hop > 0 ? Math.sin((1 - m.hop) * Math.PI) * 0.36 : 0;
     g.position.set(x, (m.sit ?? 0) + jump, z); g.rotation.y = ry;
     const q = 1 + b * REST * 0.2 - (jump > 0 ? -jump * 0.18 : 0); u.torso.scale.set(2 - q, q, 2 - q);
     if (m.sit && u.legs) u.legs.rotation.x = -0.6;
-    if (u.arms.l) { const up = m.cheer ? 2.35 + Math.sin(t * 10 + m.seed) * 0.2 : m.hop > 0 ? 2.3 : 0.36 + b * 0.07; u.arms.l.rotation.z = -up; u.arms.r.rotation.z = up; }
+    if (u.arms.l) { const up = m.hop > 0 ? 2.3 : 0.36 + b * 0.07; u.arms.l.rotation.z = -up; u.arms.r.rotation.z = up; }
   }
 
   function step(dt) {
     t += dt;
     for (const m of [...members.values(), ssuk]) { if (m.hop > 0) m.hop = Math.max(0, m.hop - dt * 2.4); pose(m, dt); blink(m.g, t, m.seed); }
-    stations.forEach((s, i) => { if (s.user) restPose(s.user.g); s.act(s.user?.g ?? null, t + i * 1.3, s.user?.g.scale.x ?? 1); if (s.bar && !s.user) s.bar.rotation.set(0, 0, 0); if (s.user?.hop > 0) s.user.g.position.y += Math.sin((1 - s.user.hop) * Math.PI) * 0.12; });
+    for (const m of [...members.values(), ssuk]) if (m.pop < 1) m.g.scale.setScalar(m === ssuk ? SSUK_K : K);
+    stations.forEach((s, i) => { if (s.user) restPose(s.user.g); s.act(s.user?.g ?? null, t + i * 1.3, s.user === ssuk ? SSUK_K : K, !!s.helper); if (s.step) s.step.visible = false; if (s.bar && !s.user) s.bar.rotation.set(0, 0, 0); if (s.user?.hop > 0) s.user.g.position.y += Math.sin((1 - s.user.hop) * Math.PI) * 0.12; if (s.helper) { assist(s, s.helper.g, t + i * 1.3, turnToView); if (s.aid.cheer) handsUp(s.helper.g, s.helper.g.userData.half * 0.9 + 0.16, 0.06 + Math.sin(t * 10) * 0.05, Math.sin(t * 5) * 0.08); } });
     for (const m of [...members.values(), ssuk]) if (m.mode !== 'roll') { m.g.getWorldPosition(wp); m.sh.visible = m.mode !== 'steam'; m.sh.position.set(wp.x, 0.056, wp.z); m.sh.scale.setScalar(1 / (1 + Math.max(0, wp.y) * 0.5)); }
     for (const g of goods.values()) g.tick?.(t, live);
     tree?.tick(t); stacks.tick(t);
+    for (const m of [...members.values(), ssuk]) if (m.pop < 1) puff(m, dt);
+  }
+  // 새 자리로 옮길 때: 찜기에서 막 나온 떡처럼 작았다가 부풀어 오른다
+  function puff(m, dt) {
+    m.pop = Math.min(1, m.pop + dt * 2.6); const x = Math.max(0, m.pop) - 1, k = 1 + 2.4 * x * x * x + 1.4 * x * x, base = m === ssuk ? SSUK_K : K;
+    m.g.visible = m.pop > 0; m.g.scale.setScalar(base * Math.max(0.05, k)); m.sh.scale.multiplyScalar(m.pop > 0 ? Math.max(0.05, k) : 0.01);
+    if (m.pop < 0.5) for (const s of stations) if (s.legs && s.user === m) s.legs.visible = false;
   }
 
   // ── 카메라 ──
@@ -127,7 +169,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     p2.set(nx, ny); aim(); ray.setFromCamera(p2, cam);
     let best = null; const see = (d, hit) => { if (d != null && (!best || d < best.d)) best = { d, ...hit }; };
     for (const m of [...members.values(), ssuk]) {
-      if (m.mode === 'roll') { m.g.userData.balls.forEach(b => { b.getWorldPosition(pt); see(hitBox(pt, 0.6, 0.6, 0.6), { kind: 'member', id: m.id, m, top: 0.65, at: pt.clone() }); }); continue; }
+      if (m.g.userData.balls) { m.g.userData.balls.forEach(b => { b.getWorldPosition(pt); see(hitBox(pt, 0.6, 0.6, 0.6), { kind: 'member', id: m.id, m, top: 0.65, at: pt.clone() }); }); continue; }
       m.g.updateWorldMatrix(true, false); const h = m.g.userData.h; pt.set(0, h / 2, 0).applyMatrix4(m.g.matrixWorld); const s = m.g.scale.x, r = 1.0 * s; pt.y -= r * 0.5;
       see(hitBox(pt, r, r, r), { kind: m === ssuk ? 'ssuk' : 'member', id: m.id, m, top: r, at: pt.clone() });
     }
@@ -145,7 +187,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     zoomTo = 1.62; lookTo.set(hit.at.x, hit.at.y + hit.top * 0.55, hit.at.z).lerp(HOMEV, 0.16); homeAt = performance.now() + 4300;
     // 다가간 뒤의 화면에서 머리 위가 어디인지 미리 재서 말풍선 자리를 정한다.
     aim(lookTo, zoomTo, yawTo); const h = V(hit.at.x, hit.at.y + hit.top, hit.at.z).project(cam); aim();
-    onTap({ kind: hit.kind, id: hit.id, x: Math.min(74, Math.max(26, (h.x + 1) * 50)), y: Math.min(96, Math.max(20, (1 - h.y) * 50)) });
+    onTap({ kind: hit.kind, id: hit.id, role: hit.m?.mode, x: Math.min(74, Math.max(26, (h.x + 1) * 50)), y: Math.min(96, Math.max(20, (1 - h.y) * 50)) });
     wake();
   }
   function goHome() { zoomTo = 1; lookTo.copy(HOMEV); homeAt = Infinity; }
@@ -177,6 +219,8 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
 
   fit(); wear(); stacks.set(info.sets, 0, reduced || still ? 'none' : 'all');
   if (reduced || still) step(1.1);
+  // 셰이더는 화면을 멈추지 않고 뒤에서 준비한다. 그동안 기록하기를 눌러도 바로 넘어간다.
+  aim(); await Promise.race([renderer.compileAsync(scene, cam), rest(4000)]).catch(() => {});
   draw();
   if (!still) raf = requestAnimationFrame(frame);
 
@@ -189,7 +233,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     // 지금 모습을 바탕색 위에 찍은 사진. 다음에 앱을 열 때 3D가 준비되기 전에 먼저 보여 준다.
     photo(back) { draw(); const c = document.createElement('canvas'), k = Math.min(1, 900 / canvas.width); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); },
     // 그림을 점검하거나 찍을 때 쓰는 손잡이
-    seek(s) { step(s); draw(); }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    bare() { for (const m of [...members.values(), ssuk]) m.g.visible = m.sh.visible = false; draw(); }, seek(s) { step(s); draw(); }, look(part, z = 2.6) { const s = byPart.get(part); look.set(s.place.x, 0.95, s.place.z); lookTo.copy(look); zoom = zoomTo = z; draw(); }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length }), programs: () => renderer.info.programs.map(p => [p.name, p.usedTimes, p.cacheKey]),
     stop() {
       dead = true; cancelAnimationFrame(raf); watch.disconnect(); size.disconnect();
       canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onCancel);

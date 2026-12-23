@@ -31,7 +31,7 @@ const MAKE = {
   water() {
     const g = new T.Group(), b = new Batch();
     b.add(rbox(0.5, 1.0, 0.46, 0.1), '#fbf8ef', 0, 0.52, 0).add(rbox(0.36, 0.34, 0.06, 0.03), '#d6e4ea', 0, 0.72, 0.21).add(tube(0.03, 0.07, 10), '#4f97d0', -0.09, 0.82, 0.24).add(tube(0.03, 0.07, 10), '#e5657e', 0.09, 0.82, 0.24).add(rbox(0.32, 0.03, 0.12, 0.01), '#a9b5b6', 0, 0.57, 0.24);
-    const jug = new T.Mesh(new T.LatheGeometry([[0, 0], [0.1, 0], [0.12, 0.05], [0.2, 0.12], [0.21, 0.5], [0.18, 0.56], [0, 0.57]].map(p => new T.Vector2(...p)), 28), new T.MeshStandardMaterial({ color: '#8fc9ea', transparent: true, opacity: 0.62, roughness: 0.15 })); jug.position.y = 1.0;
+    const jug = new T.Mesh(new T.LatheGeometry([[0, 0], [0.1, 0], [0.12, 0.05], [0.2, 0.12], [0.21, 0.5], [0.18, 0.56], [0, 0.57]].map(p => new T.Vector2(...p)), 28), clay('#8fc9ea', { rough: 0.15, transparent: true, opacity: 0.62 })); jug.position.y = 1.0;
     const bub = Array.from({ length: 4 }, () => { const m = new T.Mesh(new T.SphereGeometry(0.024, 8, 6), new T.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85 })); g.add(m); return m; });
     g.add(b.mesh({ rough: 0.5 }), jug);
     return { group: at(g, 3.98, 0, -HALF + 0.42), hit: [0.7, 1.7, 0.7], tick: t => bub.forEach((m, i) => { const k = (t * 0.32 + i * 0.27) % 1; m.position.set(Math.sin(i * 2.4) * 0.09, 1.1 + k * 0.4, Math.cos(i * 1.9) * 0.09); m.scale.setScalar(k < 0.9 ? 0.6 + k * 0.6 : 0.01); }) };
@@ -47,7 +47,7 @@ const MAKE = {
       c.strokeStyle = '#2b1d18'; c.lineWidth = 0.014; c.lineCap = 'round'; c.beginPath(); c.arc(0.5, 0.645, 0.035, 0.3, PI - 0.3); c.stroke();
       c.fillStyle = '#7a3a12'; c.font = '0.17px Tteok, sans-serif'; c.textAlign = 'center'; c.fillText('떡 벌어지자', 0.5, 1.13);
     }, 220); p.paint();
-    const g = new T.Group(), m = new T.Mesh(new T.PlaneGeometry(1.0, 1.32), new T.MeshStandardMaterial({ map: p.tex, roughness: 0.9 })), b = new Batch();
+    const g = new T.Group(), m = new T.Mesh(new T.PlaneGeometry(1.0, 1.32), clay('#fff', { rough: 0.9, map: p.tex })), b = new Batch();
     for (const [x, y] of [[-0.43, 0.6], [0.43, 0.6]]) b.add(new T.SphereGeometry(0.03, 10, 8), '#cf3570', x, y, 0.015);
     g.add(m, b.mesh({ cast: false }));
     return { group: at(g, -HALF + 0.03, 1.93, 1.36, PI / 2), hit: [0.2, 1.4, 1.1], center: true };
@@ -91,8 +91,8 @@ const MAKE = {
     // 수정과 어항: 곶감 물고기와 잣
     const g = new T.Group(), b = new Batch(), W = 1.0, H = 0.62, D = 0.52;
     b.add(rbox(1.12, 0.4, 0.62, 0.06), WOOD, 0, 0.2, 0).add(rbox(1.08, 0.05, 0.6, 0.02), LIGHT, 0, 0.42, 0);
-    const liquid = new T.Mesh(rbox(W, H * 0.84, D, 0.03), new T.MeshStandardMaterial({ color: '#a4552a', transparent: true, opacity: 0.55, roughness: 0.1, depthWrite: false })); liquid.position.y = 0.45 + H * 0.42; liquid.renderOrder = 3;
-    const glass = new T.Mesh(rbox(W + 0.05, H + 0.03, D + 0.05, 0.03), new T.MeshStandardMaterial({ color: '#e7f4f2', transparent: true, opacity: 0.22, roughness: 0.05, depthWrite: false })); glass.position.y = 0.45 + H / 2; glass.renderOrder = 4;
+    const liquid = new T.Mesh(rbox(W, H * 0.84, D, 0.03), clay('#a4552a', { rough: 0.1, transparent: true, opacity: 0.55, depthWrite: false })); liquid.position.y = 0.45 + H * 0.42; liquid.renderOrder = 3;
+    const glass = new T.Mesh(rbox(W + 0.05, H + 0.03, D + 0.05, 0.03), clay('#e7f4f2', { rough: 0.05, transparent: true, opacity: 0.22, depthWrite: false })); glass.position.y = 0.45 + H / 2; glass.renderOrder = 4;
     for (const [x, z] of [[-0.3, 0.1], [0.1, -0.12], [0.34, 0.08], [-0.08, 0.16]]) b.add(new T.SphereGeometry(1, 10, 8), '#fbeec9', x, 0.45 + H * 0.85, z, { ry: x * 8, s: [0.05, 0.022, 0.028] });
     b.add(new T.CylinderGeometry(0.03, 0.03, 0.4, 10), '#6d3719', 0.26, 0.5, -0.1, { rz: PI / 2 - 0.2, ry: 0.5 });
     const fish = [0, 1].map(i => { const f = new Batch().add(new T.SphereGeometry(1, 16, 12), i ? '#e8702a' : '#f08a33', 0, 0, 0, { s: [0.1, 0.075, 0.05] }).add(new T.ConeGeometry(0.055, 0.09, 12), '#d85f1f', -0.13, 0, 0, { rz: -PI / 2, s: [1, 1, 0.4] }).add(new T.SphereGeometry(0.012, 8, 6), '#2b1d18', 0.06, 0.015, 0.045).add(new T.SphereGeometry(0.012, 8, 6), '#2b1d18', 0.06, 0.015, -0.045).add(new T.ConeGeometry(0.03, 0.03, 5), '#5f8d45', 0.0, 0.078, 0).mesh(); g.add(f); return f; });
@@ -101,14 +101,14 @@ const MAKE = {
   },
   chandelier() {
     // 처마에 매단 곶감. 밤에는 등불이 된다.
-    const g = new T.Group(), b = new Batch(), lampMat = clay('#f08a33', { rough: 0.5, emissive: '#ff9c3a', glow: 0.15 }), fruit = [];
+    const g = new T.Group(), b = new Batch(), lampMat = clay('#f08a33', { rough: 0.5, emissive: '#ff9c3a', emissiveIntensity: 0.15 }), fruit = [];
     b.add(tube(0.045, 3.6, 10), WOOD, -0.2, 0, 0, { rz: PI / 2 });
     for (let i = 0; i < 4; i++) { const x = -1.45 + i * 0.86, n = 3 + (i % 2); b.add(tube(0.012, 0.2 + n * 0.27, 6), '#d9c7a0', x, -0.1 - n * 0.135, 0); for (let k = 0; k < n; k++) { const m = new T.Mesh(lump(0.115, 0.1, 0.115, 0.85, 1, 20, 12), lampMat); m.position.set(x, -0.27 - k * 0.27, 0); fruit.push(m); g.add(m); b.add(new T.ConeGeometry(0.06, 0.035, 5), '#8a6a3a', x, -0.17 - k * 0.27, 0); } }
     g.add(b.mesh()); const light = new T.PointLight('#ffb45e', 0, 6, 1.6); light.position.set(0, -0.6, 0.3); g.add(light);
     return { group: at(g, -HALF + 1.7, 3.05, -HALF + 1.7, PI / 4), hit: [2.6, 1.0, 2.6], hang: true, tick: (t, i) => { g.rotation.x = Math.sin(t * 0.8) * 0.03; lampMat.emissiveIntensity = i.lamp ? 0.75 : 0.12; light.intensity = i.lamp * 7; } };
   },
   statue(info) {
-    const g = new T.Group(), b = new Batch(), s = makeSsuk({ muscle: 1, mood: 'smile' }), gold = new T.MeshStandardMaterial({ color: '#efbb45', roughness: 0.32, metalness: 0.15 });
+    const g = new T.Group(), b = new Batch(), s = makeSsuk({ muscle: 1, mood: 'smile' }), gold = clay('#efbb45', { rough: 0.32, metalness: 0.15 });
     s.traverse(o => { if (o.isMesh && !(o.parent === s.userData.face)) o.material = gold; }); s.userData.arms.l.rotation.z = -2.4; s.userData.arms.r.rotation.z = 2.4; s.scale.setScalar(0.82); s.position.y = 0.42;
     b.add(rbox(0.96, 0.2, 0.8, 0.05), '#8b8f86', 0, 0.1, 0).add(rbox(0.78, 0.24, 0.62, 0.05), '#a7aba0', 0, 0.3, 0); g.add(b.mesh(), s);
     return { group: at(g, 1.02, 0, 3.86), hit: [1, 1.5, 0.9] };
@@ -132,7 +132,7 @@ export function buildTree() {
   // 선물 상자처럼 묶은 떡
   for (const [x, z, s, c, r] of [[0.52, 0.24, 0.3, '#f59ab9', '#fffaf0'], [0.24, 0.6, 0.24, '#fffaf0', '#cf3570'], [0.66, 0.6, 0.2, '#f8c95a', '#54783b']]) b.add(rbox(s, s * 0.8, s, 0.05), c, x, s * 0.4, z).add(rbox(s + 0.012, s * 0.8 + 0.012, 0.05, 0.01), r, x, s * 0.4, z).add(rbox(0.05, s * 0.8 + 0.012, s + 0.012, 0.01), r, x, s * 0.4, z).add(new T.TorusGeometry(0.035, 0.014, 6, 12), r, x - 0.03, s * 0.86, z, { ry: 0.6 }).add(new T.TorusGeometry(0.035, 0.014, 6, 12), r, x + 0.03, s * 0.86, z, { ry: -0.6 });
   g.add(b.mesh({ rough: 0.75 }), sm);
-  const mats = COL.slice(0, 3).map(c => new T.MeshBasicMaterial({ color: '#fff1b8' })), bulbs = [];
+  const mats = COL.slice(0, 3).map(c => new T.MeshBasicMaterial({ color: '#fff1b8', transparent: true })), bulbs = [];
   for (let i = 0; i < 18; i++) { const y = 0.5 + i * 0.07, a = i * 1.15, r = 0.6 * (1 - (i / 21)) * 0.93; const m = new T.Mesh(new T.SphereGeometry(0.024, 8, 6), mats[i % 3]); m.position.set(Math.cos(a) * r, y, Math.sin(a) * r); bulbs.push(m); g.add(m); }
   return { group: g, tick: t => mats.forEach((m, i) => { m.color.set('#fff1b8').multiplyScalar(0.55 + 0.6 * Math.max(0, Math.sin(t * 2 + i * 2.1))); }) };
 }
