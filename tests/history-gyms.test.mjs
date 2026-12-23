@@ -52,3 +52,18 @@ test('나중에 편집한 앞 회차와 중복 종목도 각 회차 안에서만
   assert.equal(lastRecord(h, 'row', next, 'g1').memo, '오전 / 추가');
   assert.equal(lastRecord(h, 'row', next).memo, '저녁');
 });
+
+test('잘못 교체된 예전 세트는 지난 기록에서만 제외하고 종목 정보가 없으면 보존한다', () => {
+  const prev = addDays(D, -1), timed = { sec: 1200, km: 2, ok: 1 };
+  const days = {
+    [prev]: day(prev, [['row', [set(45, 8)]]]),
+    [D]: day(D, [['row', [timed]], ['run', [set(40, 8), timed]], ['unknown', [timed]]]),
+  };
+  const original = structuredClone(days);
+  const h = buildHistory(days, catalog);
+  assert.equal(lastRecord(h, 'row', next).date, prev);
+  assert.deepEqual(h.run[0].sets, [timed]);
+  assert.deepEqual(h.unknown[0].sets, [timed]);
+  assert.equal(buildHistory(days).row[0].date, D);
+  assert.deepEqual(days, original);
+});

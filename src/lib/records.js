@@ -1,10 +1,10 @@
 import { judge } from './history.js';
 import { runOf } from './sessions.js';
-import { competes } from './workout.js';
+import { competes, isTimedSet } from './workout.js';
 
 // 앞 회차에 뒤늦게 추가한 종목도 그 회차에서 비교한다. 같은 회차는 화면 순서를 유지한다.
 const inRunOrder = day => [...(day.items ?? [])].sort((a, b) => runOf(a) - runOf(b));
-const eligible = s => competes(s) && s.r;
+const eligible = s => competes(s) && !isTimedSet(s) && s.r;
 
 // 입력 힌트도 완료 판정과 같은 순서로, 현재 세트 직전까지만 비교한다.
 export function earlierForRecord(history, day, item, index) {
@@ -26,6 +26,7 @@ export function allRecords(days, catalog) {
   for (const date of Object.keys(days).sort()) {
     const today = {};
     for (const it of inRunOrder(days[date])) {
+      if (catalog[it.ex]?.mode === 'time') continue;
       const assist = catalog[it.ex]?.basis === 'assist';
       const before = past[it.ex], mine = (today[it.ex] ??= []);
       it.sets.forEach((s, i) => {

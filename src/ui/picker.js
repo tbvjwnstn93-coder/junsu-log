@@ -105,8 +105,8 @@ export function ExerciseSheet({ id, draft = {}, add, swap }) {
     const next = { gyms: [], ...clean, name, id: id ?? `x_${newKey()}` };
     if (next.type === 'cardio') next.mode = 'time'; else delete next.mode;
     if (swap) { if (A.swapExercise(swap, next)) closeSheet(3); return; }
-    if (old && (old.mode === 'time') !== (next.mode === 'time') && history.value[id]?.length) {
-      say('지난 기록이 있어요. 시간과 횟수를 바꾸려면 새 종목으로 만들어 주세요.');
+    if (old && (old.mode === 'time') !== (next.mode === 'time') && Object.values(days.value).some(d => d.items?.some(it => it.ex === id && it.sets.length))) {
+      say('이미 적어 둔 세트가 있어요. 시간과 횟수를 바꾸려면 새 종목으로 만들어 주세요.');
       return;
     }
     // 이름을 바꿔도 트레이닝 로그에서는 같은 종목으로 이어지도록 원래 이름을 남긴다.

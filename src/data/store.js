@@ -25,7 +25,7 @@ export const saved = signal({});                      // 사용자가 바꾼 설
 export const settings = computed(() => ({ ...DEFAULT_SETTINGS, ...saved.value }));
 export const status = signal({ ready: false, online: true, queued: false, pending: 0, error: null });
 
-export const history = computed(() => buildHistory(days.value));
+export const history = computed(() => buildHistory(days.value, catalog.value));
 export const records = computed(() => allRecords(days.value, catalog.value));
 export const progress = computed(() => gymProgress(days.value, records.value));
 

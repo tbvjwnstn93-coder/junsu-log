@@ -1,7 +1,7 @@
 import { batch } from '../../vendor/preact.js';
 import { days, catalog, history, routines, settings, updateDay, saveExercises, saveRoutine } from '../data/store.js';
 import { lastRecord } from '../lib/history.js';
-import { changeWeight, finishSet, isDone, missing, newItem, newKey, planSet } from '../lib/workout.js';
+import { changeWeight, finishSet, isDone, matchesMode, missing, newItem, newKey, planSet } from '../lib/workout.js';
 import { itemGym, nextRun, openRun, runMeta, runOf, setRun, tidyRuns } from '../lib/sessions.js';
 import { active, buzz, date, minute, pad, run, say, today } from './state.js';
 import { startRest, stopRest } from './timer.js';
@@ -65,7 +65,7 @@ export function addExercises(list, { stay = false } = {}) {
 
 // 지난 운동이나 루틴 불러오기. 무게와 횟수는 그 종목을 가장 최근에 한 기록으로 채운다.
 export function loadPlan(list, { gym = null } = {}) {
-  let first = null, added = 0;
+  let first = null, added = 0, skipped = false;
   const n = fillRun();
   edit(d => {
     if (gym && !runMeta(d, n).gym) setRun(d, n, { gym });
@@ -74,14 +74,17 @@ export function loadPlan(list, { gym = null } = {}) {
       const ex = catalog.value[id];
       if (!ex || ex.off || have.has(id)) continue;
       const last = lastRecord(history.value, id, d.date, here);
-      const item = newItem(ex, last?.sets ?? sets);
-      if (sets?.length > item.sets.length) while (item.sets.length < sets.length) item.sets.push(planSet(item.sets.at(-1), ex));
+      const plan = sets?.filter(s => matchesMode(s, ex));
+      if (sets?.length && plan.length < sets.length) { skipped = true; if (!plan.length) continue; }
+      const item = newItem(ex, last?.sets ?? plan);
+      if (plan?.length > item.sets.length) while (item.sets.length < plan.length) item.sets.push(planSet(item.sets.at(-1), ex));
       put(d, item, n);
       have.add(id); first ??= item.k; added++;
     }
   });
   if (first) active.value = { k: first, i: 0 };
-  if (!added) say('이미 다 들어 있는 종목이에요');
+  if (skipped) say('종목 확인이 필요한 세트는 빼고 불러왔어요.');
+  else if (!added) say('이미 다 들어 있는 종목이에요');
 }
 
 export function removeItem(k) {
@@ -102,10 +105,10 @@ export function swapExercise(k, ex) {
   // 새 종목을 목록에 넣기 전에 검사한다. 시간과 횟수는 서로 바꿔 읽을 수 없다.
   const item = dayNow()?.items.find(it => it.k === k);
   if (!item) { say('이 종목이 기록에서 사라졌어요.'); return false; }
-  const time = (catalog.value[ex.id] ?? ex).mode === 'time';
+  const target = catalog.value[ex.id] ?? ex;
   const done = item.sets.filter(isDone);
-  if (done.some(s => (s.sec !== undefined || s.km != null) !== time)) {
-    say(time ? '마친 세트가 있어요. 횟수로 적는 종목을 골라 주세요.' : '마친 세트가 있어요. 시간으로 적는 종목을 골라 주세요.');
+  if (done.some(s => !matchesMode(s, target))) {
+    say(target.mode === 'time' ? '마친 세트가 있어요. 횟수로 적는 종목을 골라 주세요.' : '마친 세트가 있어요. 시간으로 적는 종목을 골라 주세요.');
     return false;
   }
   const mine = own(ex);
@@ -156,8 +159,8 @@ export function addCardio(ex, { sec, km = null, eff = null, memo = '' }, { key, 
 export function addSet(k) {
   let i = 0;
   edit(d => {
-    const it = find(d, k), last = it.sets.at(-1);
-    it.sets.push(planSet(last, catalog.value[it.ex]));
+    const it = find(d, k), ex = catalog.value[it.ex];
+    it.sets.push(planSet(it.sets.findLast(s => matchesMode(s, ex)), ex));
     i = it.sets.length - 1;
   });
   active.value = { k, i };
@@ -186,6 +189,7 @@ let lastFinish = 0;
 // 세트 마치기. 못 채운 칸이 있으면 그 칸 이름을 돌려주고 아무것도 하지 않는다.
 export function complete(k, i, rir) {
   const it = find(dayNow(), k), ex = catalog.value[it.ex];
+  if (!matchesMode(it.sets[i], ex)) { say('기록에 맞는 종목으로 바꿔 주세요.'); return 'mode'; }
   const lack = missing(it.sets[i], ex);
   if (lack) return lack;
   const again = isDone(it.sets[i]), live = date.value === today.value, now = Date.now();

@@ -1,7 +1,7 @@
 import { html, signal, useEffect, useMemo, useRef } from '../../vendor/preact.js';
 import { catalog, days, records, settings } from '../data/store.js';
 import { addDays, durationText, longDate, monthWeeks, shiftMonth, shortDate } from '../lib/dates.js';
-import { dayMuscles, dayStats, hasWorkout, isDone } from '../lib/workout.js';
+import { dayMuscles, dayStats, hasWorkout, isDone, matchesMode } from '../lib/workout.js';
 import { sessions } from '../lib/sessions.js';
 import { recordCount } from '../lib/records.js';
 import { lastTrained, partDays, weekDows, weeklySets } from '../lib/weekly.js';
@@ -97,7 +97,7 @@ function DayCard({ date }) {
   const line = it => {
     const ex = catalog.value[it.ex], done = it.sets.filter(isDone), time = ex?.mode === 'time';
     const top = done.reduce((a, x) => ((x.w ?? 0) > (a?.w ?? -1) ? x : a), null);
-    const much = !top ? '안 함' : time ? durationText(done.reduce((a, x) => a + (x.sec ?? 0), 0) / 60) : `${top.w == null ? '맨몸' : num(top.w)}×${top.r}, ${done.length}세트`;
+    const much = !top ? '안 함' : done.some(s => !matchesMode(s, ex)) ? '종목 확인 필요' : time ? durationText(done.reduce((a, x) => a + (x.sec ?? 0), 0) / 60) : `${top.w == null ? '맨몸' : num(top.w)}×${top.r}, ${done.length}세트`;
     return html`<li key=${it.k} data-tone=${toneOf(ex?.m)}><i class="dot"></i><span>${ex?.name ?? '지워진 종목'}</span>${rec[it.k] ? html`<b class="risen">떡상</b>` : ''}<em class=${cx(!top && 'quiet')}>${much}</em></li>`;
   };
   return html`<section class="day-card">

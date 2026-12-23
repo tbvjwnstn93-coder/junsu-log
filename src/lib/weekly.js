@@ -1,5 +1,5 @@
 import { addDays, daysBetween, dow, weekStart } from './dates.js';
-import { counts, countsStrength } from './workout.js';
+import { countsStrength, dayMuscles, isDone, isTimedSet } from './workout.js';
 
 // 주간 부위별 세트 수. 준비세트와 시간으로 적는 종목은 빼고 센다. 유산소는 cardio에 몇 번, 몇 분인지 따로 모은다.
 export function weeklySets(days, catalog, anyDate, startDow = 0) {
@@ -12,17 +12,18 @@ export function weeklySets(days, catalog, anyDate, startDow = 0) {
     for (const it of day?.items ?? []) {
       const ex = catalog[it.ex];
       if (!ex) continue;
-      const n = ex.mode === 'time' ? 0 : it.sets.filter(countsStrength).length;
-      if (it.sets.some(s => s.ok)) any = true;
-      if (ex.mode === 'time' && it.sets.some(s => s.ok)) {
+      const done = it.sets.filter(isDone), timed = done.filter(isTimedSet);
+      if (done.length) any = true;
+      if (timed.length) {
         cardio.times++;
-        for (const s of it.sets) if (s.ok) { cardio.minutes += (s.sec ?? 0) / 60; cardio.km += s.km ?? 0; }
+        for (const s of timed) { cardio.minutes += (s.sec ?? 0) / 60; cardio.km += s.km ?? 0; }
       }
-      if (!n) continue;
+      const n = done.filter(countsStrength).length;
+      total += n;
+      if (!n || ex.mode === 'time') continue;
       main[ex.m] = (main[ex.m] ?? 0) + n;
       const s = ex.s ?? ex.m;
       sub[s] = (sub[s] ?? 0) + n;
-      total += n;
     }
     if (any) workouts++;
   }
@@ -32,7 +33,7 @@ export function weeklySets(days, catalog, anyDate, startDow = 0) {
 
 // 한 부위를 한 날들. 달력에서 그 부위만 골라 볼 때 쓴다. every는 평균 며칠마다 했는지.
 export function partDays(days, catalog, m, from, to) {
-  const dates = Object.keys(days).filter(k => k >= from && k <= to && days[k].items?.some(it => catalog[it.ex]?.m === m && it.sets.some(counts))).sort();
+  const dates = Object.keys(days).filter(k => k >= from && k <= to && dayMuscles(days[k], catalog).some(p => p.m === m)).sort();
   const gap = dates.length > 1 ? daysBetween(dates[0], dates.at(-1)) / (dates.length - 1) : null;
   return { dates, every: gap && Math.round(gap * 10) / 10 };
 }
@@ -42,7 +43,7 @@ export function weekDows(days, catalog, from) {
   const out = {};
   for (let i = 0; i < 7; i++) {
     const key = addDays(from, i);
-    for (const m of new Set((days[key]?.items ?? []).filter(it => it.sets.some(counts)).map(it => catalog[it.ex]?.m))) if (m) (out[m] ??= []).push(dow(key));
+    for (const { m } of dayMuscles(days[key], catalog)) (out[m] ??= []).push(dow(key));
   }
   return out;
 }
@@ -52,10 +53,7 @@ export function lastTrained(days, catalog, today) {
   const out = {};
   for (const date of Object.keys(days).sort().reverse()) {
     if (date > today) continue;
-    for (const it of days[date].items ?? []) {
-      const m = catalog[it.ex]?.m;
-      if (m && !out[m] && it.sets.some(counts)) out[m] = { date, ago: daysBetween(date, today) };
-    }
+    for (const { m } of dayMuscles(days[date], catalog)) out[m] ??= { date, ago: daysBetween(date, today) };
   }
   return out;
 }

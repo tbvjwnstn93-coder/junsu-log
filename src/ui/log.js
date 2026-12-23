@@ -3,7 +3,7 @@ import { days, catalog, history, records, routines, settings } from '../data/sto
 import { addDays, agoText, dow, longDate, monthOf, dayOf, shortDateDow } from '../lib/dates.js';
 import { judge, lastRecord, target } from '../lib/history.js';
 import { earlierForRecord } from '../lib/records.js';
-import { dayMuscles, dayStats, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
+import { dayMuscles, dayStats, isDone, matchesMode, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
 import { asDay, nextRun, runMeta, sessions } from '../lib/sessions.js';
 import { EFFORT } from '../lib/export-text.js';
 import { basisShort, toneOf } from '../lib/muscles.js';
@@ -119,6 +119,7 @@ function ExerciseCard({ it, n, day }) {
       <button class="ex-name" onClick=${() => openSheet('history', { exId: it.ex })}><h2>${ex.name}</h2><p>${[ex.s ?? ex.m, basisShort(ex.basis)].filter(Boolean).join(', ')}</p></button>
       <button class="icon-btn" aria-label=${`${ex.name} 더 보기`} onClick=${() => openSheet('item', { k: it.k })}><${Icon} name="more" /></button>
     </header>
+    ${it.sets.some(s => !matchesMode(s, ex)) && html`<p class="note-box">종목과 기록 방식이 달라요. ‘더 보기’에서 실제로 한 종목으로 바꿔 주세요.</p>`}
     <p class="ex-last">${last ? html`지난번 <b>${agoText(last.date, day.date)}</b>, ${shortDateDow(last.date)}${last.gym && last.gym !== day.gym ? `, ${gymShort(last.gym)}` : ''}` : '처음 하는 종목이에요'}</p>
     ${last?.memo && html`<p class="ex-tip"><${Icon} name="note" size=${16} /> ${last.memo}</p>`}
     ${it.memo && html`<p class="ex-memo" onClick=${() => openSheet('memo', { k: it.k })}>${it.memo}</p>`}
@@ -190,7 +191,7 @@ function SetPanel({ it, i, ex, day, card }) {
       ${it.sets.length > 1 && html`<button class="icon-btn" aria-label=${`${i + 1}세트 지우기`} onClick=${() => A.removeSet(it.k, i)}><${Icon} name="trash" size=${20} /></button>`}
     </div>
     ${kinds && html`<div class="kinds" role="group" aria-label="세트 종류">${SET_TYPES.map(t => html`<button class=${cx('chip', setType(s) === t.id && 'on')} onClick=${() => { A.setKind(it.k, i, t.id); showKinds(false); }}>${t.label}</button>`)}</div>`}
-    ${time ? html`<${TimeCells} s=${s} it=${it} i=${i} lack=${lack} />` : html`
+    ${!matchesMode(s, ex) ? html`<button class="btn wide" onClick=${() => openSheet('item', { k: it.k })}>종목 확인하기</button>` : time ? html`<${TimeCells} s=${s} it=${it} i=${i} lack=${lack} />` : html`
       <div class="cells">
         <${Cell} label=${assist ? '보조 무게' : '무게'} kind="w" value=${s.w} unit=${s.u ?? 'kg'} text=${s.w === null || (s.w === 0 && ex.basis === 'body') ? '맨몸' : null} shake=${lack === 'w'} onOpen=${() => openPad('w')} onType=${v => A.setWeight(it.k, i, v)} onStep=${step} stepText=${num(ex.step ?? 2.5)} />
         <${Cell} label="횟수" kind="r" value=${s.r} unit="회" shake=${lack === 'r'} onOpen=${() => openPad('r')} onType=${v => A.patchSet(it.k, i, { r: v == null ? null : Math.round(v) })} onStep=${d => A.patchSet(it.k, i, { r: Math.max(1, (s.r ?? 0) + d) })} stepText="1" />
@@ -203,7 +204,7 @@ function SetPanel({ it, i, ex, day, card }) {
     <div class="panel-foot">
       ${done
         ? html`<button class="btn small" onClick=${() => A.reopen(it.k, i)}>안 한 세트로</button><button class="btn small primary" onClick=${() => { active.value = null; pad.value = null; }}>닫기</button>`
-        : time ? html`<button class="btn primary wide" onClick=${() => finish(null)}><${Icon} name="check" /> 완료</button>`
+        : !matchesMode(s, ex) ? null : time ? html`<button class="btn primary wide" onClick=${() => finish(null)}><${Icon} name="check" /> 완료</button>`
         : html`<button class="btn small" onClick=${() => finish(null)}><${Icon} name="check" size=${18} /> RIR 없이 완료</button>`}
     </div>
   </div>`;

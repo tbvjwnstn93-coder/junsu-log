@@ -24,7 +24,11 @@ export const emptyDay = date => ({ date, gym: null, memo: '', items: [] });
 
 export const isDone = s => !!s.ok;
 export const counts = s => isDone(s) && setType(s) !== 'warmup';      // 주간 세트에 넣는 세트
-export const countsStrength = s => counts(s) && s.sec === undefined;
+// 구버전에서 종목 이름만 바뀐 기록은 값의 형식을 따른다. 원래 종목은 추측하지 않는다.
+export const isTimedSet = s => s.sec !== undefined || s.km != null;
+export const matchesMode = (s, ex) => isTimedSet(s) === (ex?.mode === 'time');
+export const countsStrength = s => counts(s) && !isTimedSet(s);
+const setMuscle = (s, ex) => isTimedSet(s) ? '유산소' : ex?.mode === 'time' ? null : ex?.m;
 export const competes = s => isDone(s) && ['work', 'drop'].includes(setType(s)); // 기록 비교에 쓰는 세트
 
 export const doneSets = day => (day?.items ?? []).flatMap(it => it.sets.filter(isDone));
@@ -74,10 +78,10 @@ export function spanOf(at) {
 export function dayMuscles(day, catalog) {
   const n = new Map();
   for (const it of day?.items ?? []) {
-    const m = catalog[it.ex]?.m;
-    if (!m) continue;
-    const c = it.sets.filter(counts).length;
-    if (c) n.set(m, (n.get(m) ?? 0) + c);
+    for (const s of it.sets) {
+      const m = setMuscle(s, catalog[it.ex]);
+      if (m && counts(s)) n.set(m, (n.get(m) ?? 0) + 1);
+    }
   }
   return [...n].sort((a, b) => b[1] - a[1]).map(([m, sets]) => ({ m, sets }));
 }
@@ -85,7 +89,7 @@ export function dayMuscles(day, catalog) {
 // 지난번 세트를 그대로 채워 둔 새 세트. RIR은 그날 느낌이라 비워 둔다.
 export function planSet(prev, ex = {}) {
   if (!prev) return ex.mode === 'time' ? { sec: null, km: null, ok: 0 } : { ...(ex.basis === 'body' ? { w: null } : {}), r: null, rir: null, ...(ex.unit === 'lb' ? { u: 'lb' } : {}), ok: 0 };
-  if (prev.sec != null || prev.km != null) return { sec: prev.sec ?? null, km: prev.km ?? null, ok: 0 };
+  if (isTimedSet(prev)) return { sec: prev.sec ?? null, km: prev.km ?? null, ok: 0 };
   return {
     ...(prev.w === undefined ? {} : { w: prev.w }), r: prev.r ?? null, rir: null, ok: 0,
     ...(prev.u === 'lb' ? { u: 'lb' } : {}),

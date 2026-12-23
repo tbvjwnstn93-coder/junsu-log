@@ -139,7 +139,7 @@ function Today() {
   const cur = list.find(s => s.n === open && s.items.length), done = list.filter(s => s.n !== open && s.items.some(it => it.sets.some(isDone)));
   const go = n => { goDay(key); if (n) run.value = n; scrollTo(0, 0); };
   const rested = Object.entries(lastTrained(days.value, catalog.value, key)).filter(([m, v]) => m !== '유산소' && v.ago >= 2 && v.ago <= 60).sort((a, b) => b[1].ago - a[1].ago).slice(0, 3);
-  const parts = cur ? dayMuscles(cur, catalog.value).map(p => p.m).slice(0, 2).join(', ') : '';
+  const parts = cur ? dayMuscles(cur, catalog.value).map(p => p.m).filter(m => m !== '유산소').slice(0, 2).join(', ') : '';
   return html`<section class="today">
     ${done.map(s => html`<${BakedRow} key=${s.n} day=${day} s=${s} icon="right" title=${list.length > 1 ? `${s.nth}번째 운동` : '오늘 운동, 잘 쪄졌어요'} onClick=${() => go()} />`)}
     <div class="start-main"><button class=${cx('btn big grow', (cur || !done.length) && 'primary')} onClick=${() => go(!cur && done.length ? nextRun(day) : null)}><${Icon} name=${cur ? 'dumbbell' : 'plus'} /> ${cur ? '이어서 기록하기' : done.length ? '한 번 더 기록하기' : '기록하기'}</button><button class="btn big" onClick=${() => openSheet('cardio', { fromGym: true })}><${Icon} name="run" /> 유산소</button></div>

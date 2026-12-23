@@ -1,4 +1,4 @@
-import { competes, isDone } from './workout.js';
+import { competes, isDone, matchesMode } from './workout.js';
 import { toKg } from './units.js';
 import { sessions } from './sessions.js';
 
@@ -8,14 +8,15 @@ function append(record, part) {
 }
 
 // 그래프에는 날짜마다 한 점을 찍는다. 같은 종목을 여러 회차에 했다면 자동 입력에 쓸 회차별 기록도 남긴다.
-export function buildHistory(days) {
+export function buildHistory(days, catalog = {}) {
   const out = {};
   for (const date of Object.keys(days).sort().reverse()) {
     if (!days[date]?.items?.length) continue;
     for (const { items, gym } of sessions(days[date])) {
       const rows = new Map();
       for (const it of items) {
-        const sets = it.sets.filter(isDone);
+        const ex = catalog[it.ex];
+        const sets = it.sets.filter(s => isDone(s) && (!ex || matchesMode(s, ex)));
         if (!sets.length) continue;
         const part = { date, gym, sets, memo: it.memo ?? '' };
         if (rows.has(it.ex)) append(rows.get(it.ex), part);

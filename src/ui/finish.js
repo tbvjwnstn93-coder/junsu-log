@@ -10,7 +10,7 @@ import { riceSacks, unlockedAt } from '../lib/gym.js';
 import { asDay, runOf, sessions, tidyRuns } from '../lib/sessions.js';
 import { num, weightText } from '../lib/units.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
-import { dayMuscles, dayStats, hasWorkout, isDone } from '../lib/workout.js';
+import { dayMuscles, dayStats, hasWorkout, isDone, isTimedSet, matchesMode } from '../lib/workout.js';
 import * as A from './actions.js';
 import { NextGift } from './gym-tab.js';
 import { Icon } from './icons.js';
@@ -40,7 +40,7 @@ export function SummarySheet({ n = 1 }) {
   const [open, setOpen] = useState(null), [text, showText] = useState(false), [name, setName] = useState(null);
   const before = useMemo(() => one && sameRunBefore(days.value, catalog.value, key, one.n), [days.value, catalog.value, key, one?.n]);
   if (!one) return null;
-  const day = asDay(whole, one), many = runs.length > 1, lifted = one.items.some(it => catalog.value[it.ex]?.mode !== 'time' && it.sets.some(isDone));
+  const day = asDay(whole, one), many = runs.length > 1, lifted = one.items.some(it => catalog.value[it.ex]?.mode !== 'time' && it.sets.some(s => isDone(s) && !isTimedSet(s)));
   const s = dayStats(day), parts = dayMuscles(day, catalog.value), rec = records.value[key] ?? {}, isToday = key === today.value;
   const done = day.items.filter(it => it.sets.some(isDone)), risen = recordCount(rec, done);
   const nth = Object.values(days.value).filter(d => d.date <= key && hasWorkout(d)).length, gifts = isToday && one.nth === 1 ? unlockedAt(nth) : [];
@@ -75,15 +75,19 @@ export function SummarySheet({ n = 1 }) {
 // ── 오늘 쌓은 떡: 한 종목이 한 층. 기록 화면도 같이 쓴다 ──
 export function Layer({ it, i, day, risen, open, onTap }) {
   const ex = catalog.value[it.ex] ?? { id: it.ex, name: '지워진 종목', m: '유산소' }, how = { assist: ex.basis === 'assist' };
-  const sets = it.sets.filter(isDone), last = lastRecord(history.value, it.ex, day.date, day.gym);
-  const time = ex.mode === 'time', top = topSet(sets, how), was = topSet(last?.sets, how), diff = compareSets(sets, last?.sets, how);
-  const eff = time && EFFORT[timeTotal(sets).eff], lines = time ? [timeLine(timeTotal(sets)), was && timeLine(timeTotal(last.sets))] : [setLine(top), was && setLine(was)];
+  const sets = it.sets.filter(isDone), mismatch = sets.some(s => !matchesMode(s, ex));
+  const last = mismatch ? null : lastRecord(history.value, it.ex, day.date, day.gym);
+  const time = isTimedSet(sets[0]), top = topSet(sets, how), was = topSet(last?.sets, how), diff = compareSets(sets, last?.sets, how);
+  const eff = time && EFFORT[timeTotal(sets).eff];
+  const current = mismatch && sets.length > 1 ? '기록 보기' : time ? timeLine(timeTotal(sets)) : setLine(top);
+  const prior = was && (time ? timeLine(timeTotal(last.sets)) : setLine(was));
   return html`<li data-tone=${toneOf(ex.m)} class=${cx(open && 'open')} style=${`--i:${i}`}>
     <button aria-expanded=${open} onClick=${onTap}>
-      <span><b>${ex.name}</b><small>${risen && html`<i class="risen">떡상</i>`}${[!time && `${sets.length}세트`, eff, lines[1] ? `지난번 ${lines[1]}` : '처음 해 봤어요'].filter(Boolean).join(', ')}</small></span>
-      <em>${lines[0]}${diff && html`<small class=${['down', 'same', 'up'][diff.dir + 1]}>${diff.text}</small>`}</em>
+      <span><b>${ex.name}</b><small>${risen && html`<i class="risen">떡상</i>`}${mismatch ? '종목 확인 필요' : [!time && `${sets.length}세트`, eff, prior ? `지난번 ${prior}` : '처음 해 봤어요'].filter(Boolean).join(', ')}</small></span>
+      <em>${current}${diff && html`<small class=${['down', 'same', 'up'][diff.dir + 1]}>${diff.text}</small>`}</em>
     </button>
     ${open && html`<div class="layer-more">
+      ${mismatch && html`<p class="ex-memo">종목과 기록 방식이 달라요. 고치기에서 실제로 한 종목을 골라 주세요.</p>`}
       ${it.memo && html`<p class="ex-memo">${it.memo}</p>`}
       <h4>${day.date === today.value ? '오늘' : shortDate(day.date)}</h4><${SetChips} sets=${sets} />
       ${last && html`<h4>지난번 ${shortDateDow(last.date)}${last.gym ? `, ${gymShort(last.gym)}` : ''}</h4><${SetChips} sets=${last.sets} />`}
@@ -115,7 +119,7 @@ function ThisWeek({ dayKey, items, parts, isToday }) {
   const { weekStart, goals } = settings.value;
   const now = weeklySets(days.value, catalog.value, dayKey, weekStart), last = weeklySets(days.value, catalog.value, addDays(dayKey, -7), weekStart);
   const mine = Object.fromEntries(parts.filter(p => p.m !== '유산소').map(p => [p.m, p.sets])), only = from => Object.fromEntries(Object.keys(mine).map(m => [m, from[m] ?? 0]));
-  const subs = new Set(items.filter(it => it.sets.some(isDone)).map(it => catalog.value[it.ex]?.s ?? catalog.value[it.ex]?.m));
+  const subs = new Set(items.filter(it => it.sets.some(s => isDone(s) && matchesMode(s, catalog.value[it.ex]))).map(it => catalog.value[it.ex]?.s ?? catalog.value[it.ex]?.m));
   const touched = goalProgress(goals, now.sub).filter(g => g.subs.some(x => subs.has(x)));
   const rested = isToday ? Object.entries(lastTrained(days.value, catalog.value, dayKey)).filter(([m, v]) => m !== '유산소' && !mine[m] && v.ago >= 2 && v.ago <= 60).sort((a, b) => b[1].ago - a[1].ago).slice(0, 3) : [];
   const ran = parts.some(p => p.m === '유산소');
