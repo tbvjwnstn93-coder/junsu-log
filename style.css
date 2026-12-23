@@ -71,6 +71,8 @@ button:disabled { opacity: .38; cursor: default; }
 .chip-row::-webkit-scrollbar { display: none; }
 
 /* ── 뼈대 ── */
+/* iOS 26부터 홈 화면 앱은 맨 위에 흐림 효과를 씌워 제목이 뿌옇게 보인다. 화면 위 끝에 불투명한 고정 띠(10px보다 높게)가 있으면 씌우지 않는다. */
+.top-edge { position: fixed; z-index: 10; inset: 0 0 auto; height: calc(var(--safe-t) + 12px); background-color: var(--wash); pointer-events: none; }
 .app { min-height: 100dvh; padding: calc(var(--safe-t) + 14px) 16px calc(var(--tabs) + var(--safe-b) + 28px); max-width: 592px; margin: 0 auto; }
 .resting .app { padding-bottom: calc(var(--tabs) + var(--safe-b) + 112px); }
 .tabs { position: fixed; z-index: 20; inset: auto 0 0; display: flex; justify-content: center; background: var(--rice); box-shadow: 0 -2px 0 var(--line); padding: 5px 8px var(--safe-b); }
