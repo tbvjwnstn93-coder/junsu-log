@@ -80,15 +80,15 @@ export function makeBackend(fb, db, uid, write) {
     return [flat ? body : { items: body }, { mergeFields: Object.keys(patch).map(at) }];
   };
   return {
-    saveDay: (date, day, base) => write({ [date]: day }, { [date]: base }),
+    saveDay: (date, day, base, sent) => write({ [date]: day }, { [date]: base }, { [date]: sent }),
     saveMeta: (name, patch) => fb.setDoc(metaRef(name), ...wrap(name, patch)),
-    async saveMany({ days, catalog, routines, settings }, bases) {
+    async saveMany({ days, catalog, routines, settings }, bases, sent) {
       const batch = fb.writeBatch(db);
       let hasMeta = false;
       for (const [name, patch] of Object.entries({ catalog, routines, settings })) {
         if (Object.keys(patch).length) { batch.set(metaRef(name), ...wrap(name, patch)); hasMeta = true; }
       }
-      const [day, meta] = await Promise.allSettled([write(days, bases), hasMeta && batch.commit()]);
+      const [day, meta] = await Promise.allSettled([write(days, bases, sent), hasMeta && batch.commit()]);
       const failure = result => result.status === 'rejected' ? result.reason || 'unavailable' : null;
       return { ...day.value, dayError: failure(day), metaError: failure(meta) };
     },

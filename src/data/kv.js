@@ -43,13 +43,13 @@ export function userCache(uid) {
           else target[k] = v;
         }
       }
-      const { dirty, waiting, bases, conflicts } = pending;
-      return { ...state, dirty, waiting, bases, conflicts };
+      const { dirty, waiting, bases, sent, conflicts } = pending;
+      return { ...state, dirty, waiting, bases, sent, conflicts };
     },
     get readError() { return readError; },
     async save(state) {
       const rev = ++seq;
-      const { dirty, waiting, bases, conflicts } = state;
+      const { dirty, waiting, bases, sent, conflicts } = state;
       // 다른 탭에만 있는 미전송분을 빈 탭의 종료 이벤트가 지우지 않게 한다.
       let current;
       try { current = localStorage.getItem(note); } catch {}
@@ -58,7 +58,7 @@ export function userCache(uid) {
       if (dirty.length || Object.keys(waiting).length) {
         const days = Object.fromEntries(dirty.map(k => [k, state.days[k] ?? null]));
         try {
-          const next = JSON.stringify({ days, dirty, waiting, bases, conflicts });
+          const next = JSON.stringify({ days, dirty, waiting, bases, sent, conflicts });
           localStorage.setItem(note, next);
           marker = next; kept = true;
         } catch { /* 한도 초과 시 이전 임시본은 아래의 전체 저장 성공 후 정리한다. */ }

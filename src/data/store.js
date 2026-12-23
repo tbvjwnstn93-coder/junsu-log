@@ -1,5 +1,5 @@
 import { signal, computed, batch } from '../../vendor/preact.js';
-import { sameDay } from './day-writer.js';
+import { fingerprint, sameDay } from './day-writer.js';
 import { buildHistory } from '../lib/history.js';
 import { allRecords } from '../lib/records.js';
 import { GYM_NAMES, gymProgress } from '../lib/gym.js';
@@ -31,17 +31,20 @@ export const progress = computed(() => gymProgress(days.value, records.value));
 
 const SAVE_DELAY = 500;
 let backend = null, cache = null, retryTimer, retryDelay = 2000, cacheSeq = 0;
-const dirty = new Map(); // 날짜 → 최초 편집 전 값, 전송 타이머, 진행 중인 요청
+const dirty = new Map(); // 날짜 → 최초 편집 전 값, 보냈지만 결과를 모르는 버전들, 전송 타이머, 진행 중인 요청
+const passed = new Map(); // 날짜 → 서버가 받아 준 마지막 버전과, 그것으로 이미 바뀐 옛 버전들의 표식
 const waiting = {}, sending = {};
 export const conflicts = signal({}); // 날짜 → 비교한 서버 기록. null은 삭제된 날
 export const dirtyDates = () => [...dirty.keys()];
 const bases = keys => Object.fromEntries(keys.map(k => [k, dirty.get(k).base]));
+const sents = keys => Object.fromEntries(keys.map(k => [k, dirty.get(k).sent]));
+const print = day => { try { return fingerprint(day); } catch { return null; } };
 const code = e => e?.code || String(e?.message ?? e ?? 'unknown');
 
 function snapshot() {
   const keys = dirtyDates();
   return { days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value,
-    dirty: keys, bases: bases(keys), conflicts: conflicts.value, waiting: { ...waiting } };
+    dirty: keys, bases: bases(keys), sent: sents(keys), conflicts: conflicts.value, waiting: { ...waiting } };
 }
 
 // 화면 종료 이벤트가 오지 않을 수 있으므로 기기 저장은 입력 시점에 시작한다.
@@ -77,13 +80,15 @@ async function send(keys, names = [], many = false) {
     const job = dirty.get(k);
     clearTimeout(job.timer); job.timer = null; job.flight = ticket;
     job.echo = false; delete job.following;
+    job.sent = [...new Set([...job.sent, print(data[k])])]; // 응답을 못 받고 앱이 꺼져도 내가 보낸 것임을 알 수 있게 먼저 적어 둔다
   }
+  if (dates.length) remember();
   status.value = { ...status.value, pending: status.value.pending + 1 };
   let error, result;
   try {
     const k = dates[0], name = patches[0];
-    if (many) result = await b.saveMany({ days: data, catalog: {}, routines: {}, settings: {}, ...meta }, bases(dates));
-    else if (k) result = await b.saveDay(k, data[k], dirty.get(k).base);
+    if (many) result = await b.saveMany({ days: data, catalog: {}, routines: {}, settings: {}, ...meta }, bases(dates), sents(dates));
+    else if (k) result = await b.saveDay(k, data[k], dirty.get(k).base, dirty.get(k).sent);
     else await b.saveMeta(name, meta[name]);
   } catch (e) { error = code(e); }
   if (b !== backend) return;
@@ -97,11 +102,15 @@ async function send(keys, names = [], many = false) {
     if (dayError) continue;
     if (Object.hasOwn(result?.conflicts ?? {}, k)) {
       conflicts.value = { ...conflicts.value, [k]: result.conflicts[k] };
-    } else if ((days.value[k] ?? null) === data[k]) {
+      continue;
+    }
+    const now = print(data[k]), old = new Set([...(passed.get(k)?.old ?? []), print(job.base), ...job.sent]);
+    old.delete(now); passed.set(k, { now, old });
+    if ((days.value[k] ?? null) === data[k]) {
       clearTimeout(job.timer); dirty.delete(k);
       if ('following' in job) patchMap(days, { [k]: job.following });
     } else {
-      job.base = data[k]; // 전송 중 다시 편집했다. 방금 확인된 버전부터 이어 쓴다.
+      job.base = data[k]; job.sent = []; // 전송 중 다시 편집했다. 방금 확인된 버전부터 이어 쓴다.
       if (!job.timer) next.push(k);
     }
   }
@@ -117,7 +126,7 @@ async function send(keys, names = [], many = false) {
 }
 
 function mark(date) {
-  if (!dirty.has(date)) dirty.set(date, { base: days.value[date] ?? null });
+  if (!dirty.has(date)) dirty.set(date, { base: days.value[date] ?? null, sent: [] });
   const job = dirty.get(date);
   clearTimeout(job.timer); job.timer = null;
   return job;
@@ -194,8 +203,17 @@ export function applyMany({ days: d = {}, catalog: c = {}, routines: r = {}, set
 export function receiveDays(changes, { full = false, authoritative = false } = {}) {
   const next = { ...days.value }, kept = [], seen = new Set();
   const accept = (date, day) => {
+    // 실시간 알림은 저장 응답보다 늦게 올 수 있다. 내가 이미 새 기록으로 바꾼 옛 버전이면 화면을 되돌리지 않는다.
+    const mine = authoritative && passed.get(date), seen = mine && print(day);
+    if (mine && mine.old.has(seen)) { kept.push(date); return; }
+    if (mine) passed.delete(date); // 알림이 따라잡았거나, 그 뒤에 다른 기기가 고쳤다
     if (dirty.has(date)) {
       const job = dirty.get(date);
+      if (authoritative && !job.flight && job.sent.includes(print(day))) {
+        // 응답은 못 받았지만 서버에 저장된 것이 알림으로 확인됐다. 그 뒤에 더 적은 것이 없으면 끝난 일이다.
+        if (sameDay(next[date] ?? null, day)) { clearTimeout(job.timer); dirty.delete(date); return; }
+        job.base = day; job.sent = [];
+      }
       if (authoritative && job.flight) {
         // 내 쓰기가 먼저 보인 뒤 다른 기기가 고치면, 늦게 온 성공 응답으로 새 값을 가리지 않는다.
         if (job.echo) job.following = day;
@@ -219,7 +237,7 @@ export function resolveConflict(date, keepMine) {
   if (!Object.hasOwn(conflicts.value, date)) return;
   const { [date]: remote, ...others } = conflicts.value;
   conflicts.value = others;
-  if (keepMine) dirty.get(date).base = remote;
+  if (keepMine) Object.assign(dirty.get(date), { base: remote, sent: [] });
   else { clearTimeout(dirty.get(date).timer); dirty.delete(date); patchMap(days, { [date]: remote }); }
   remember();
   if (keepMine) return send([date]); // 선택 이후 서버가 바뀌었으면 다시 비교한다.
@@ -249,7 +267,7 @@ export function attachCache(c) { cache = c; cacheSeq++; }
 
 export function restore(state) {
   if (!state) return;
-  for (const date of state.dirty ?? []) dirty.set(date, { base: state.bases?.[date] });
+  for (const date of state.dirty ?? []) dirty.set(date, { base: state.bases?.[date], sent: state.sent?.[date] ?? [] });
   for (const [name, patch] of Object.entries(state.waiting ?? {})) queueMeta(name, patch);
   batch(() => {
     days.value = state.days ?? {};
@@ -264,7 +282,7 @@ export function restore(state) {
 export function resetStore() {
   attachBackend(null); attachCache(null);
   for (const job of dirty.values()) clearTimeout(job.timer);
-  dirty.clear();
+  dirty.clear(); passed.clear();
   for (const k of Object.keys(waiting)) delete waiting[k];
   batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, online: true, queued: false, pending: 0, error: null }; });
 }

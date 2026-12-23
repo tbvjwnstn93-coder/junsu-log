@@ -31,6 +31,19 @@ function decode(v) {
 
 export const sameDay = (a, b) => JSON.stringify(encode(a)) === JSON.stringify(encode(b));
 
+// 하루 기록의 짧은 표식(cyrb53). 보냈던 버전을 통째로 들고 있지 않고도 '이건 내가 보낸 것'인지 알아본다.
+export function fingerprint(day) {
+  const s = JSON.stringify(encode(day));
+  let a = 0xdeadbeef, b = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677);
+  }
+  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+  return `${s.length}.${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
+}
+
 export function makeDayWriter(projectId, uid, getToken, request = globalThis.fetch) {
   const root = `projects/${projectId}/databases/(default)/documents`;
   const path = date => `${root}/users/${uid}/days/${date}`;
@@ -46,7 +59,8 @@ export function makeDayWriter(projectId, uid, getToken, request = globalThis.fet
     return result;
   }
 
-  return async function write(days, bases = {}) {
+  // sent: 보냈지만 결과를 확인하지 못한 버전들의 표식
+  return async function write(days, bases = {}, sent = {}) {
     const conflicts = {}, dates = Object.keys(days);
     if (!dates.every(isDateKey) || !uid || uid.includes('/')) fail('invalid-argument');
     for (let i = 0; i < dates.length; i += 100) {
@@ -64,7 +78,9 @@ export function makeDayWriter(projectId, uid, getToken, request = globalThis.fet
         if (days[date] !== null && (!target.mapValue || days[date].date !== date)) fail('invalid-argument');
         if (JSON.stringify(target) === current) continue; // 이미 반영된 전송을 재시도한 경우
         const base = bases[date];
-        if (base === undefined ? doc : JSON.stringify(encode(base)) !== current) {
+        const known = base === undefined ? !doc : JSON.stringify(encode(base)) === current;
+        // 서버에는 저장됐는데 응답만 못 받은 경우, 서버에 있는 것은 다른 기기의 수정이 아니라 내가 보낸 기록이다.
+        if (!known && !sent[date]?.includes(fingerprint(remote))) {
           conflicts[date] = remote;
           continue;
         }
