@@ -16,8 +16,6 @@ import { cx } from './bits.js';
 // 하루, 한 주, 한 부위 가운데 하나만 고른다. 아무것도 안 고르면 아래에 한 달이 나온다.
 const month = signal(null), picked = signal(null), week = signal(null), focus = signal(null);
 const pick = (what, value) => { for (const s of [picked, week, focus]) s.value = s === what && s.value !== value ? value : null; };
-export const monthLook = signal('table');   // 한 달을 보는 모양: table 주별 표 / bars 부위별 합계 (고르는 중)
-export const showMonth = look => { monthLook.value = look; month.value = null; pick(null); };
 
 export function CalendarTab() {
   const [y, m] = month.value ?? [Number(today.value.slice(0, 4)), Number(today.value.slice(5, 7))];
@@ -50,11 +48,8 @@ function monthSum(prefix) {
 
 // ── 한 달 ──
 function MonthCard({ y, m, sum }) {
-  const [py, pm] = shiftMonth(y, m, -1), before = useMemo(() => monthSum(`${py}-${String(pm).padStart(2, '0')}`), [days.value, py, pm]);
   return html`<dl class="month-sum"><div><dt>운동한 날</dt><dd>${sum.n}<small>일</small></dd></div><div><dt>세트</dt><dd>${sum.sets.toLocaleString()}</dd></div><div><dt>떡상</dt><dd>${sum.risen}<small>번</small></dd></div></dl>
-  ${sum.n > 0 && (monthLook.value === 'bars'
-    ? html`<section class="day-card"><header><div><h2>${m}월 부위별 합계</h2><p>빗금은 ${pm}월이에요</p></div></header><${PartBars} main=${sum.parts} before=${before.parts} none="안 했어요" note=${id => (before.parts[id] ? `${pm}월 ${before.parts[id]}` : '')} /></section>`
-    : html`<${WeekTable} y=${y} m=${m} />`)}`;
+  ${sum.n > 0 && html`<${WeekTable} y=${y} m=${m} />`}`;
 }
 
 // 줄은 주, 칸은 부위. 달력과 같은 순서로 내려가서 어느 주에 무엇이 비었는지 바로 보인다.
