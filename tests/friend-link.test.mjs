@@ -306,3 +306,132 @@ test('서버 확인 전 임시 설정으로 뽑기를 열거나 기존 추첨 �
   streams.settings(doc({ rest: 90 }));
   assert.equal(S.saved.value[key], undefined);
 });
+
+const ready = { ready: true, online: true, friendReady: true };
+test('저장 대기, 충돌, 미확인 게시판에서는 내 운동 소식도 지우지 않는다', async t => {
+  const { watch, calls } = setup(t);
+  const emit = await watch();
+  const mine = { [done]: { uid: 'me', kind: 'done', date, parts: ['등'], run: false } };
+  S.status.value = ready;
+  emit(news(mine, { fromCache: true }));
+  F.sync();
+  emit(news(mine));
+  for (const patch of [{ pending: 1 }, { unsynced: 1 }, { queued: true }, { writeError: 'offline' }, { friendReady: false }, { online: false }]) {
+    S.status.value = { ...ready, ...patch };
+    F.sync();
+  }
+  S.status.value = ready;
+  S.conflicts.value = { [date]: null };
+  F.sync();
+  assert.deepEqual(calls, []);
+  assert.equal(F.canSync(), false);
+  S.conflicts.value = {};
+  assert.equal(F.canSync(), true);
+  assert.equal(F.boardUid(), 'me'); // 본계정 first와 게시판 계정 me는 다르다.
+  F.sync();
+  assert.deepEqual(calls, [['del', 'boards/' + code + '/news/' + done]]);
+});
+
+test('15일 전 운동 소식은 늦은 수정이 도착하기 전에 다른 기기가 삭제해도 살아나지 않는다', async t => {
+  const { watch, calls, fb } = setup(t);
+  const emit = await watch(), wait = Promise.withResolvers(), ref = 'boards/' + code + '/news/' + done;
+  const cards = new Map([[ref, { uid: 'me', kind: 'done', date, parts: ['등'], run: false }]]);
+  fb.writeBatch = () => {
+    let key, value;
+    return {
+      update(k, v) { key = k; value = v; },
+      async commit() {
+        calls.push(['update', key, value]);
+        await wait.promise;
+        if (!cards.has(key)) throw new Error('not-found');
+        cards.set(key, value);
+      },
+    };
+  };
+  S.restore({ settings: { friend: linked }, catalog, days: { [date]: record } });
+  S.status.value = ready;
+  today.value = '2099-06-23';
+  emit(news({ [done]: cards.get(ref) }));
+  F.sync();
+  cards.delete(ref);
+  wait.resolve(); await tick();
+  assert.deepEqual(calls, [['update', ref, { uid: 'me', kind: 'done', date, parts: ['가슴'], run: false }]]);
+  assert.equal(cards.size, 0);
+  emit(news()); F.sync(Date.now() + 90000);
+  assert.equal(calls.length, 1);
+});
+
+const announce = id => F.brag(id, old => id === 'space' && old === 'kick');
+test('게시판이 열리기 전에 뽑은 라니는 저장이 끝나면 가장 좋은 한 마리만 알린다', async t => {
+  const { watch, calls } = setup(t);
+  S.status.value = ready;
+  announce('kick');
+  const emit = await watch();
+  emit(news({}, { fromCache: true }));
+  announce('space'); announce('kick');
+  S.status.value = { ...ready, pending: 1 };
+  emit(news()); F.sync();
+  assert.deepEqual(calls, []);
+  S.status.value = ready;
+  F.sync(); await tick();
+  emit(news()); F.sync(); announce('kick');
+  assert.deepEqual(calls, [['set', 'boards/' + code + '/news/' + date + '_pull_me', { uid: 'me', kind: 'pull', date, rani: 'space' }]]);
+});
+
+test('먼저 보낸 별 넷의 전송이 끝나야 다음 별 다섯을 보내고 전송 거절 뒤 반복하지 않는다', async t => {
+  const { watch, calls, fb } = setup(t);
+  const emit = await watch(), wait = Promise.withResolvers();
+  S.status.value = ready;
+  emit(news());
+  fb.setDoc = (_, data) => {
+    calls.push(data.rani);
+    if (data.rani === 'kick') return wait.promise;
+    throw denied;
+  };
+  announce('kick'); announce('space');
+  assert.deepEqual(calls, ['kick']);
+  wait.resolve(); await tick();
+  emit(news()); F.sync();
+  assert.deepEqual(calls, ['kick', 'space']);
+});
+
+for (const change of ['날짜', '계정', '연결 번호']) test(change + ' 변경 뒤에는 대기하던 뽑기 소식을 보내지 않는다', async t => {
+  const { watch, calls } = setup(t);
+  const emit = await watch();
+  S.status.value = ready;
+  announce('space');
+  if (change === '날짜') today.value = '2099-06-09';
+  if (change === '계정') user.value = { uid: 'next' };
+  if (change === '연결 번호') S.receiveMeta('settings', { friend: { code: other, on: 1 } });
+  emit(news()); F.sync();
+  assert.deepEqual(calls, []);
+});
+
+test('본계정은 그대로여도 게시판 로그인 계정이 바뀌면 소식과 대기하던 라니를 보내지 않는다', async t => {
+  const { watch, calls, fb } = setup(t);
+  const auth = { currentUser: { uid: 'me' } };
+  door.open.mock.mockImplementationOnce(async () => ({ fb, db: {}, auth, uid: 'me' }));
+  const emit = await watch();
+  S.status.value = ready;
+  announce('space');
+  auth.currentUser = { uid: 'peer' };
+  emit(news({ [done]: { uid: 'me', kind: 'done', date, parts: ['등'], run: false } }));
+  F.sync();
+  assert.equal(F.canSync(), false);
+  assert.equal(F.view.value, null);
+  assert.ok(F.needLogin.value);
+  assert.deepEqual(calls, []);
+});
+
+test('한 주 목표는 동기화가 끝나면 목표만 바꾸고 새 별명은 덮어쓰지 않는다', async t => {
+  const { watch, calls, fb } = setup(t);
+  const emit = await watch();
+  fb.setDoc = async (...args) => calls.push(args);
+  emit(news());
+  S.status.value = { ...ready, pending: 1 };
+  await F.setGoal(8);
+  assert.deepEqual(calls, []);
+  S.status.value = ready;
+  await F.setGoal(8);
+  assert.deepEqual(calls, [['boards/' + code, { goal: 8 }, { mergeFields: ['goal'] }]]);
+});

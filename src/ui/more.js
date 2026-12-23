@@ -80,17 +80,29 @@ export function ImportSheet() {
   const [state, setState] = useState({ step: 'pick' }), [over, setOver] = useState(false), input = useRef(null);
   const read = async file => {
     if (!file) return;
+    setOver(false);
     setState({ step: 'busy' });
     await new Promise(r => setTimeout(r, 60)); // '읽는 중'을 먼저 그린다
     try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text())) }); }
     catch (e) { setState({ step: 'pick', error: e instanceof SyntaxError ? '파일이 깨졌거나 JSON 파일이 아니에요.' : e.message }); }
   };
-  const currentPlan = () => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over });
-  const plan = currentPlan();
-  const run = () => { const plan = currentPlan(); applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
+  const currentPlan = () => mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value },
+    state.bundle, { overwrite: over, settingsReady: !!(status.value.ready && (status.value.settled || demo.value)) });
+  const run = () => {
+    const plan = currentPlan(); // 미리보기를 연 뒤 다른 기기의 뽑기 기록이 도착할 수 있다.
+    if (plan.error) return;
+    applyMany(plan);
+    setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length });
+  };
   if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="steam" size=${140} /><p>파일을 읽는 중이에요</p></div><//>`;
   if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>회원들 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡 회원도 늘었어요.</p></div><//>`;
   if (state.step === 'check') {
+    const plan = currentPlan();
+    if (plan.error) return html`<${Sheet} title="기록 가져오기">
+      <p class="note-box bad" role="alert">${plan.error}</p>
+      ${over && html`<button class="btn" onClick=${() => setOver(false)}>덮어쓰기 끄기</button>`}
+      <button class="btn ghost" onClick=${() => setState({ step: 'pick' })}>다른 파일 고르기</button>
+    <//>`;
     const { report: r } = state.bundle, add = Object.keys(plan.days).length;
     const hasChanges = add || Object.keys(plan.catalog).length || Object.keys(plan.routines).length || Object.keys(plan.settings).length;
     return html`<${Sheet} title="이 기록을 가져올까요?" foot=${html`<button class="btn primary wide" disabled=${!hasChanges} onClick=${run}>${add ? `${add}일 가져오기` : '변경 사항 가져오기'}</button>`}>

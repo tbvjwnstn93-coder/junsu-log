@@ -2,7 +2,7 @@ import { computed, html, signal, useEffect } from '../../vendor/preact.js';
 import { days, saveSettings, settings, status } from '../data/store.js';
 import { CARDIO_KM, CARDIO_MIN, COST, EXCHANGE, GIFT, MAX_COPY, PAY, RANI, RATE, SINCE, UNLOCK, WORK_SETS, drawTickets, owned, pickupOf, rani, readGame, ticketsOf } from '../lib/gacha.js';
 import { toneOf } from '../lib/muscles.js';
-import { longDate, monthOf } from '../lib/dates.js';
+import { DAY_ROLLOVER_HOUR, longDate, monthOf, shortDate } from '../lib/dates.js';
 import { buzz, closeSheet, demo, hush, openSheet, say, toast, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
@@ -83,7 +83,7 @@ export function OddsSheet() {
       <li>처음엔 한 마리가 나와요. ${Number(SINCE.slice(5, 7))}월 ${Number(SINCE.slice(8))}일부터 운동한 날이 ${UNLOCK.slice(1).join('일, ')}일이 될 때마다 한 자리씩 늘어요.</li></ul>
     <h3 class="list-title">뽑기권 받는 법</h3>
     <dl class="facts"><div><dt>운동 (준비세트 제외 ${WORK_SETS}세트)</dt><dd>${PAY.workout}장</dd></div><div><dt>유산소 (${CARDIO_MIN}분 또는 ${CARDIO_KM}km)</dt><dd>${PAY.cardio}장</dd></div><${PairRules} /></dl>
-    <p class="quiet">내 기록으로는 하루에 ${PAY.workout + PAY.cardio}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요.</p>
+    <p class="quiet">${shortDate(SINCE)} 새벽 ${DAY_ROLLOVER_HOUR}시부터 개인 보상과 친구 보상을 받아요. 내 기록으로는 하루에 ${PAY.workout + PAY.cardio}장까지예요. 더 많이 들거나 오래 한다고 더 주지 않아요. 쉬는 날에는 푹 쉬어요.</p>
     <p class="quiet">여러 기기에서 같은 뽑기권을 열면 한 번만 반영돼요. 날짜가 다르면 먼저 연 날의 결과가 남아요.</p>
   <//>`;
 }

@@ -1,6 +1,6 @@
 import { counts, countsStrength, isDone, isTimedSet as isTimeSet } from './workout.js';
 import { addDays, isDateKey, todayKey, weekStart } from './dates.js';
-import { newClaims, pairCount, pairWeek } from './pair.js';
+import { didPairWorkout, newClaims, pairCount, pairWeek, validClaim } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
 // 무게나 세트 수로 더 주지 않는다. 많이 할수록 이득이면 무리하게 되기 때문이다. 하루에 받을 수 있는 장수가 정해져 있다.
@@ -115,7 +115,9 @@ export function ticketsOf(days, game, since = SINCE, today = todayKey()) {
   if (game.damaged) return 0;
   let n = GIFT - game.numbered;
   for (const [date, day] of Object.entries(days)) if (eligibleDate(date, today, since)) n += payOf(careOf(day));
-  return Math.max(0, n + pairCount(game.pair, date => (days[date]?.items ?? []).some(it => it.sets.some(isDone)), today));
+  // 첫 주의 일요일은 시작일보다 앞선다. 다른 기기에서 먼저 받은 보상도 시작일에 연다.
+  if (today >= SINCE) n += pairCount(game.pair, date => didPairWorkout(days[date]), today);
+  return Math.max(0, n);
 }
 // 유산소와 단백질을 바로 적을 수 있는 날. 깜빡한 날을 위해 어제까지 열어 둔다.
 export const canCheck = (date, today) => date === today || date === addDays(today, -1);
@@ -167,7 +169,8 @@ const validPull = p => !!rani(p?.id) && (p.at === undefined || isDateKey(p.at)) 
 // 둘러보기는 예시 운동이 이미 벌어 둔 장수만큼 시작 잔액을 조정한다.
 const validGift = ({ gift, sample }) => gift === undefined || (Number.isSafeInteger(gift) && (gift >= 0 || sample != null));
 export function validGameSettings(settings) {
-  return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged;
+  return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged
+    && Object.entries(settings).every(([k, v]) => !k.startsWith('pair_') || validClaim(k, v));
 }
 // 예전 도감과 잔액은 복구용으로만 읽는다. 원본과 백업을 덮어쓰지 않는다.
 export function readArchive(settings) {
@@ -199,6 +202,7 @@ export function readArchive(settings) {
 
 // 시작 주의 주간 보상은 새 운동일에 목표를 채운 경우만 새 잔액에 포함한다.
 const openingWeek = 'pair_w_' + weekStart(SINCE, 0);
+export const isSeasonClaim = (key, settings) => key.slice(7) >= SINCE || (key === openingWeek && settings.acornOpeningWeek === 1);
 export function seasonClaims(options) {
   const { today, settings, done, goal } = options;
   if (today < SINCE) return {};
@@ -251,8 +255,7 @@ export function readGame(settings) {
     if (p.id) pulls.push(p);
     pulls.push(...(after.get(i) ?? []));
   }
-  const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) =>
-    k.slice(7) >= SINCE || (k === openingWeek && settings.acornOpeningWeek === 1)));
+  const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) => isSeasonClaim(k, settings)));
   const lead = pulls.some(p => p.id === settings.acornLead) ? settings.acornLead : null;
   return { pulls, lead, numbered, exchanged, nuts, ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };
 }

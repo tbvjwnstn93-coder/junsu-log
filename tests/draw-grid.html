@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<meta charset="utf-8">
+<title>준수 로그 / 10회 뽑기 결과 검사</title>
+<pre id="result"></pre>
+<iframe title="뽑기 결과" width="320" height="640" srcdoc='<!DOCTYPE html><link rel="stylesheet" href="../style.css"><base href="../"><style>*{animation:none!important}</style><body>'></iframe>
+<script type="module">
+// node tools/serve.mjs 8173 실행 후 http://127.0.0.1:8173/tests/draw-grid.html 에서 연다.
+// 실제 뽑기나 저장 없이 결과 화면만 띄운다.
+import { h as createElement, render } from '../vendor/preact.js';
+import { PullStage, stage } from '../src/ui/draw-tab.js';
+import { rani } from '../src/lib/gacha.js';
+
+const frame = document.querySelector('iframe'), output = document.getElementById('result');
+if (document.readyState !== 'complete') await new Promise(resolve => window.addEventListener('load', resolve, { once: true }));
+const doc = frame.contentDocument;
+stage.value = { step: 'grid', got: [
+  { ...rani('chef'), copy: 1 }, { ...rani('sleep'), copy: 2 },
+  ...Array.from({ length: 8 }, () => ({ star: 0, nuts: 3, name: '도토리 3개' })),
+] };
+render(createElement(PullStage, {}), doc.body);
+const grid = doc.querySelector('.pull.grid');
+await Promise.all([...doc.images].map(img => img.decode()));
+await doc.fonts.ready;
+let ok = true;
+for (const [w, h] of [[320, 640], [320, 568], [360, 680], [640, 320], [320, 440]]) {
+  frame.width = w;
+  frame.height = h;
+  grid.scrollTop = 0;
+  const cards = [...grid.querySelectorAll('li')];
+  const within = el => {
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= w && r.top >= 0 && r.bottom <= h;
+  };
+  const top = within(grid.querySelector('h2')) && within(cards[0]);
+  const fits = cards.length === 10 && grid.scrollWidth === grid.clientWidth && (h < 568 || cards.every(within));
+  grid.scrollTop = grid.scrollHeight;
+  const bottom = within(cards.at(-1)) && within(grid.querySelector('.pulls'));
+  const passed = top && fits && bottom;
+  output.textContent += `${passed ? 'PASS' : 'FAIL'} / ${w}×${h} / 제목과 첫 카드 ${top}, 카드 10개 ${fits}, 마지막 카드와 버튼 ${bottom}\n`;
+  ok &&= passed;
+}
+document.title = ok ? 'PASS' : 'FAIL';
+</script>
+</html>

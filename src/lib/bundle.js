@@ -29,7 +29,7 @@ export function readBundle(json) {
 }
 
 // 지금 기록에 합친다. 이미 기록이 있는 날과 내가 고친 종목은 건드리지 않는다.
-export function mergePlan(current, bundle, { overwrite = false } = {}) {
+export function mergePlan(current, bundle, { overwrite = false, settingsReady = true } = {}) {
   const days = {}, skipped = [];
   for (const [date, day] of Object.entries(bundle.days)) {
     if (!overwrite && !isBlank(current.days[date])) { skipped.push(date); continue; }
@@ -49,6 +49,14 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   for (const [k, v] of Object.entries(bundle.settings ?? {})) {
     if (k === 'gyms' || k === 'friend' || (!overwrite && (current.settings[k] !== undefined || used.has(ticketNumber(k))))) continue;
     settings[k] = v;
+  }
+  const keys = Object.keys(settings);
+  if (!settingsReady && keys.some(k => /^(acorn_|pull_|pair_)/.test(k) || k === 'acornOpeningWeek')) {
+    return { error: '지금 뽑기 기록을 불러오고 있어요. 잠시 기다려 주세요.' };
+  }
+  // 같은 번호의 뽑기를 건너뛰거나 덮어쓰면 이미 교환에 쓴 도토리가 모자랄 수 있다.
+  if (keys.some(k => k.startsWith('acorn_')) && !validGameSettings({ ...current.settings, ...settings })) {
+    return { error: '지금 기록과 합치면 도토리 교환 내역이 맞지 않아요. 다른 백업 파일을 골라 주세요.' };
   }
   return { days, catalog, routines, settings, skipped };
 }

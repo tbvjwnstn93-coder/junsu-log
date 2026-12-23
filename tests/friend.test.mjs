@@ -97,3 +97,21 @@ test('새 근력 종목이 기록보다 늦게 도착하면 그날의 소식을 
   const want = wantedNews({ ...args, catalog: { ...catalog, new: { m: '어깨' } } });
   assert.deepEqual(newsDiff({ ...args, want }).put[0].parts, ['등', '어깨']);
 });
+
+test('가져온 종목의 임의 문자열은 친구에게 보내지 않는다', () => {
+  const imported = { ...catalog, other: { m: 'unmapped' } };
+  assert.equal(doneNews('A', DAY, [item('other')], imported), null);
+  assert.deepEqual(doneNews('A', DAY, [item('other'), item('row')], imported).parts, ['등']);
+});
+
+test('잘못된 시작일, 다른 사람의 문서와 재등록할 수 없는 오래된 소식은 건드리지 않는다', () => {
+  const old = '2026-12-09', id = old + '_done_A';
+  const note = doneNews('A', old, [item('row')], catalog);
+  const args = { uid: 'A', today: DAY, since: '2026-11-01', want: { [id]: note }, have: {} };
+  const empty = { put: [], del: [] };
+  assert.deepEqual(newsDiff(args), empty);
+  assert.deepEqual(newsDiff({ ...args, have: { [id]: { ...note, uid: 'B', parts: [] } } }), empty);
+  for (const since of [null, '2026-12-32', '2026-12-25']) {
+    assert.deepEqual(newsDiff({ ...args, since, have: args.want, want: {} }), empty);
+  }
+});
