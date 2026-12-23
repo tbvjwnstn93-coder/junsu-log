@@ -1,11 +1,12 @@
 import { html, render, signal, useSignal } from '../vendor/preact.js';
 import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
-import { demo, hush, say, sheets, tab, tickDay, toast, touch, user } from './ui/state.js';
+import { openRun, sessions } from './lib/sessions.js';
+import { demo, hush, minute, say, sheets, tab, tickDay, today, toast, touch, user } from './ui/state.js';
 import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
-import { GymTab } from './ui/gym-tab.js';
+import { GymTab, closeStage } from './ui/gym-tab.js';
 import { CalendarTab } from './ui/calendar.js';
 import { MoreTab } from './ui/more.js';
 import { Sheets } from './ui/sheets.js';
@@ -15,7 +16,7 @@ import { openSheet } from './ui/state.js';
 
 const online = signal(navigator.onLine);
 const loginError = signal('');
-const TABS = [['log', '기록', 'dumbbell', LogTab], ['gym', '체육관', 'tteok', GymTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+const TABS = [['gym', '체육관', 'tteok', GymTab], ['log', '기록', 'dumbbell', LogTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
 
 function App() {
   if (user.value === undefined) return html`<div class="splash"><${Sticker} name="hello" size=${150} /><p>준수 로그</p></div>`;
@@ -27,7 +28,7 @@ function App() {
     <div class=${cx('app', sheets.value.length && 'under')} data-tab=${tab.value}>
       <${NetNote} />
       <main id="main">${waiting ? html`<div class="splash inner"><${Sticker} name="steam" size=${130} /><p>기록을 불러오는 중</p></div>` : html`<${View} onSignOut=${leave} />`}</main>
-      ${!waiting && status.value.ready && tab.value === 'log' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
+      ${!waiting && status.value.ready && tab.value === 'gym' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
       <${TimerBar} />
       <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${tabName(id, label)}</button>`)}</nav>
     </div>
@@ -77,16 +78,24 @@ function Login() {
   </div>`;
 }
 
+// 운동하던 중에 앱이 꺼졌다 켜졌으면 첫 화면을 거치지 않고 바로 이어서 적게 한다.
+function resume() {
+  const key = today.value, day = days.value[key], n = openRun(day, key, key, minute.value);
+  if (sessions(day).find(s => s.n === n)?.items.some(it => it.sets.some(x => x.ok))) tab.value = 'log';
+}
+
 async function startDemo(empty = false) {
   const m = await import('./data/demo.js');
   demo.value = true;
   await m.startDemo({ empty });
   sessionStorage.setItem('junsu-log:demo', '1');
+  resume();
   user.value = { uid: 'demo', displayName: '' };
 }
 
 async function leave() {
-  tab.value = 'log';
+  tab.value = 'gym';
+  closeStage();
   if (demo.value) {
     const m = await import('./data/demo.js');
     await m.endDemo();
@@ -104,7 +113,7 @@ async function boot() {
   if (ask != null || sessionStorage.getItem('junsu-log:demo')) { await startDemo(ask === 'empty'); return; }
   // 지난번에 쓰던 사람이면 로그인 확인을 기다리지 않고 기기에 남은 기록부터 보여 준다.
   const last = cloud.lastUser();
-  if (last && await cloud.openCache(last.uid)) { user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
+  if (last && await cloud.openCache(last.uid)) { resume(); user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
   try {
     await cloud.watchUser(async u => {
       if (demo.value) return;

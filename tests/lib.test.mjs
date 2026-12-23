@@ -107,10 +107,10 @@ test('운동 시간은 나중에 고친 세트와 몰아 적은 날을 걸러 �
   assert.equal(spanMinutes([m(0), m(30)]), null);
 });
 
-test('하루 요약은 준비세트를 세트 수에서 뺀다', () => {
+test('하루 요약은 준비세트와 유산소를 세트 수에서 뺀다', () => {
   const d = day('2026-12-01', [['bench', [set(40, 12, null, { t: 'warmup' }), set(60, 10), { w: 60, r: 10, ok: 0 }]], ['fly', [set(100, 10, 1, { u: 'lb' })]], ['run', [{ sec: 1800, km: 5, ok: 1 }]]]);
   const s = dayStats(d);
-  assert.deepEqual([s.exercises, s.sets, s.minutes], [3, 3, 30]);
+  assert.deepEqual([s.exercises, s.sets, s.minutes, s.km], [3, 2, 30, 5]);
   assert.equal(s.volume, Math.round(40 * 12 + 600 + 45.359237 * 10));
   assert.deepEqual(dayMuscles(d, catalog)[0], { m: '가슴', sets: 2 });
 });
@@ -260,13 +260,13 @@ test('마무리 화면: 지난번과 비교는 무게, 횟수, 세트 수 순서
 });
 
 test('마무리 화면: 같은 부위를 가장 많이 한 바로 전 날과 견주고, 쉰 시간은 가운데값으로 잰다', async () => {
-  const { sameDayBefore, setGap } = await import('../src/lib/finish.js');
+  const { sameRunBefore, setGap } = await import('../src/lib/finish.js');
   const catalog = { a: { id: 'a', m: '가슴' }, b: { id: 'b', m: '삼두' } }, set = { w: 10, r: 10, ok: 1 };
   const day = (date, ...ex) => ({ date, items: ex.map(([e, n], i) => ({ k: `${e}${i}`, ex: e, sets: Array.from({ length: n }, () => ({ ...set })) })) });
   const days = { '2026-12-01': day('2026-12-01', ['a', 4], ['b', 2]), '2026-12-05': day('2026-12-05', ['a', 2], ['b', 5]), '2026-12-09': day('2026-12-09', ['a', 3]) };
-  const p = sameDayBefore(days, catalog, '2026-12-09');
+  const p = sameRunBefore(days, catalog, '2026-12-09');
   assert.equal(p.m, '가슴'); assert.equal(p.date, '2026-12-01'); assert.equal(p.stats.sets, 6);
-  assert.equal(sameDayBefore(days, catalog, '2026-12-05'), null);
+  assert.equal(sameRunBefore(days, catalog, '2026-12-05'), null);
   const at = [0, 100, 220, 340, 1200, 1210, 1330, 1450].map(s => s * 1000 + 1);                     // 860초와 10초 틈은 뺀다
   assert.equal(setGap({ items: [{ sets: at.map(t => ({ ...set, at: t })) }] }), 120);
   assert.equal(setGap({ items: [{ sets: at.slice(0, 4).map(t => ({ ...set, at: t })) }] }), null);

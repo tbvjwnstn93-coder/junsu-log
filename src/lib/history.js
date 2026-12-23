@@ -1,5 +1,6 @@
 import { competes, isDone } from './workout.js';
 import { toKg } from './units.js';
+import { itemGym } from './sessions.js';
 
 // 종목별 지난 기록. { [exId]: [{ date, gym, sets, memo }, ...] } 최신이 앞에 온다.
 export function buildHistory(days) {
@@ -13,7 +14,7 @@ export function buildHistory(days) {
       const list = (out[it.ex] ??= []);
       const same = list[list.length - 1];
       if (same?.date === date) { same.sets = [...same.sets, ...sets]; if (it.memo) same.memo = [same.memo, it.memo].filter(Boolean).join(' / '); }
-      else list.push({ date, gym: day.gym ?? null, sets, memo: it.memo ?? '' });
+      else list.push({ date, gym: itemGym(day, it), sets, memo: it.memo ?? '' });
     }
   }
   return out;

@@ -1,10 +1,10 @@
 import { addDays, daysBetween, dow, weekStart } from './dates.js';
 import { counts } from './workout.js';
 
-// 주간 부위별 세트 수. 준비세트와 시간으로 적는 종목은 빼고 센다.
+// 주간 부위별 세트 수. 준비세트와 시간으로 적는 종목은 빼고 센다. 유산소는 cardio에 몇 번, 몇 분인지 따로 모은다.
 export function weeklySets(days, catalog, anyDate, startDow = 0) {
   const from = weekStart(anyDate, startDow);
-  const main = {}, sub = {};
+  const main = {}, sub = {}, cardio = { times: 0, minutes: 0, km: 0 };
   let total = 0, workouts = 0;
   for (let i = 0; i < 7; i++) {
     const day = days[addDays(from, i)];
@@ -14,6 +14,10 @@ export function weeklySets(days, catalog, anyDate, startDow = 0) {
       if (!ex) continue;
       const n = ex.mode === 'time' ? 0 : it.sets.filter(counts).length;
       if (it.sets.some(s => s.ok)) any = true;
+      if (ex.mode === 'time' && it.sets.some(s => s.ok)) {
+        cardio.times++;
+        for (const s of it.sets) if (s.ok) { cardio.minutes += (s.sec ?? 0) / 60; cardio.km += s.km ?? 0; }
+      }
       if (!n) continue;
       main[ex.m] = (main[ex.m] ?? 0) + n;
       const s = ex.s ?? ex.m;
@@ -22,7 +26,8 @@ export function weeklySets(days, catalog, anyDate, startDow = 0) {
     }
     if (any) workouts++;
   }
-  return { from, to: addDays(from, 6), main, sub, total, workouts };
+  cardio.minutes = Math.round(cardio.minutes); cardio.km = Math.round(cardio.km * 100) / 100;
+  return { from, to: addDays(from, 6), main, sub, cardio, total, workouts };
 }
 
 // 한 부위를 한 날들. 달력에서 그 부위만 골라 볼 때 쓴다. every는 평균 며칠마다 했는지.

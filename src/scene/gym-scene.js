@@ -182,6 +182,12 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
 
   return {
     update(next) { if (dead) return; info = next; wear(); stacks.set(info.sets, t, reduced ? 'none' : 'new'); if (reduced) { step(0.001); draw(); } wake(); },
+    // 다른 화면에 가 있는 동안 멈춰 두었다가 이어서 돌린다.
+    pause() { cancelAnimationFrame(raf); raf = 0; }, play() { if (!dead && !raf && !still) { lastT = 0; goHome(); zoom = 1; look.copy(HOMEV); draw(); raf = requestAnimationFrame(frame); } },
+    // 쑥떡이 머리 위가 화면의 어디인지(%). 먼저 말을 걸 때 쓴다.
+    head() { if (!ssuk) return null; ssuk.g.updateWorldMatrix(true, false); aim(HOMEV, 1, 0); const h = V(0, ssuk.g.userData.h + 0.25, 0).applyMatrix4(ssuk.g.matrixWorld).project(cam); aim(); return { x: Math.min(74, Math.max(26, (h.x + 1) * 50)), y: Math.min(96, Math.max(20, (1 - h.y) * 50)) }; },
+    // 지금 모습을 바탕색 위에 찍은 사진. 다음에 앱을 열 때 3D가 준비되기 전에 먼저 보여 준다.
+    photo(back) { draw(); const c = document.createElement('canvas'), k = Math.min(1, 900 / canvas.width); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); },
     // 그림을 점검하거나 찍을 때 쓰는 손잡이
     seek(s) { step(s); draw(); }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     stop() {

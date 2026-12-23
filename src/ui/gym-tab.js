@@ -1,10 +1,13 @@
 import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
 import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
+import { kv } from '../data/kv.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { GOODS, GYM_NAMES, MEMBERS, NAME_MAX, STAGES, riceSacks } from '../lib/gym.js';
-import { dayMuscles, isDone } from '../lib/workout.js';
-import { closeSheet, openSheet, say, today, user } from './state.js';
+import { dayMuscles, dayStats, isDone } from '../lib/workout.js';
+import { nextRun, openRun, sessions } from '../lib/sessions.js';
+import { closeSheet, goDay, minute, openSheet, run, say, today, user } from './state.js';
+import { BakedRow, statWords } from './baked.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { GoalRows, PartBars } from './part-bars.js';
@@ -17,6 +20,7 @@ export function GymTab() {
   return html`<div class="gym-tab">
     <header class="gym-head"><h1><button aria-label=${`${settings.value.gymName}, 이름 바꾸기`} onClick=${() => openSheet('sign')}>${settings.value.gymName}<${Icon} name="pencil" size=${20} /></button></h1><p>${name ? `${name} 관장, ` : ''}운동 ${p.workouts}일째, 회원 ${p.members.length + 1}명</p></header>
     <${Scene} p=${p} />
+    <${Today} />
     <${NextGift} p=${p} />
     <${Week} />
     <${Members} p=${p} />
@@ -32,34 +36,67 @@ function todayPart() {
   return latest?.m ?? null;
 }
 
+// 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
+const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
+const PHOTO = 'gym-photo';
+
+function makeStage(info) {
+  return stage.making ??= import('../scene/gym-scene.js')
+    .then(m => m.mountGym(stage.canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
+    .then(api => (stage.api = api));
+}
+// 로그아웃하면 다음 사람에게 앞사람의 체육관이 보이지 않게 치운다.
+export function closeStage() {
+  stage.api?.stop(); stage.canvas?.remove();
+  Object.assign(stage, { canvas: null, api: null, making: null, photo: null, greeted: false });
+  kv.del(PHOTO);
+}
+function takePhoto() {
+  try { stage.photo = stage.api.photo('#e7efdc'); kv.set(PHOTO, stage.photo).catch(() => {}); } catch { /* 사진은 없어도 된다 */ }
+}
+
 function Scene({ p }) {
-  const canvas = useRef(null), api = useRef(null);
-  const [state, setState] = useState('loading'), [bubble, setBubble] = useState(null);
+  const box = useRef(null);
+  const [state, setState] = useState(stage.api ? 'ready' : 'loading'), [bubble, setBubble] = useState(null), [photo, setPhoto] = useState(stage.api ? null : stage.photo);
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart);
-  const latest = useRef(null); latest.current = { now, p };   // 장면은 한 번만 만들고, 말풍선은 늘 지금 기록으로 말한다
   const info = {
     stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, part: todayPart(),
     workouts: p.workouts, risen: p.risen, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
   };
+  const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
-    let dead = false;
-    import('../scene/gym-scene.js').then(async m => {
-      if (dead) return;
-      api.current = await m.mountGym(canvas.current, info, {
-        onTap: hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current.now, latest.current.p); setBubble({ ...hit, text, id: Date.now() }); },
-        reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-      });
-      if (dead) api.current?.stop(); else setState('ready');
-    }).catch(() => setState('flat'));
-    return () => { dead = true; api.current?.stop(); api.current = null; };
+    let gone = false, timer;
+    stage.onTap = hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current.now, latest.current.p); setBubble({ ...hit, text, id: Date.now() }); };
+    if (!stage.canvas) { stage.canvas = document.createElement('canvas'); stage.canvas.setAttribute('role', 'img'); stage.canvas.setAttribute('aria-label', '떡 체육관. 회원과 기구를 누르면 말을 걸어요'); }
+    box.current.prepend(stage.canvas);
+    if (!stage.photo) kv.get(PHOTO).then(v => { if (v && !gone) setPhoto(stage.photo = v); }).catch(() => {});
+    makeStage(info).then(api => {
+      if (gone) return;
+      api.update(latest.current.info); api.play(); setState('ready');
+      setTimeout(() => { if (!gone) setPhoto(null); }, 500);           // 3D가 다 떠오를 때까지 사진을 뒤에 깔아 둔다
+      if (stage.greeted) return;
+      stage.greeted = true;
+      timer = setTimeout(() => { if (!gone) { setBubble(b => b ?? { ...api.head(), name: '쑥떡이', text: greeting(), id: Date.now() }); timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600); } }, 900);
+    }).catch(() => { if (!gone) setState('flat'); });
+    const hide = () => { if (document.hidden && stage.api) takePhoto(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', hide); if (stage.api) { if (!stage.photo) takePhoto(); stage.api.pause(); } stage.canvas?.remove(); };
   }, []);
-  useEffect(() => { api.current?.update(info); }, [JSON.stringify(info)]);
+  useEffect(() => { stage.api?.update(info); }, [JSON.stringify(info)]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.id]);
-  return html`<div class=${cx('scene', state)}>
-    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : html`<canvas ref=${canvas} aria-label="떡 체육관. 회원과 기구를 누르면 말을 걸어요" role="img"></canvas>`}
-    ${state === 'loading' && html`<div class="scene-wait"><${Sticker} name="steam" size=${96} /><span>문 여는 중</span></div>`}
+  return html`<div class=${cx('scene', state)}><div class="scene-spot" ref=${box}></div>
+    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : photo ? html`<img class="scene-photo" src=${photo} alt="" />` : state === 'loading' && html`<div class="scene-wait"><${Sticker} name="steam" size=${96} /><span>문 여는 중</span></div>`}
     ${bubble && html`<div class="bubble" key=${bubble.id} style=${`left:${bubble.x}%;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
+}
+
+// 앱을 열면 쑥떡이가 먼저 한마디 한다.
+function greeting() {
+  const key = today.value, day = days.value[key], n = openRun(day, key, key, minute.value), s = dayStats(day);
+  if (sessions(day).find(x => x.n === n)?.items.length) return '왔어요? 이어서 가요.';
+  if (s.exercises) return `오늘 ${statWords(s)}. 잘 쪄졌어요!`;
+  const last = Object.entries(lastTrained(days.value, catalog.value, key)).filter(([m, v]) => m !== '유산소' && v.ago < 40).sort((a, b) => b[1].ago - a[1].ago)[0];
+  return last?.[1].ago >= 3 ? `${last[0]}, ${last[1].ago}일째 쉬었어요.\n오늘 어때요?` : '오늘은 어디를 빚을까요?';
 }
 
 const STATION = { 가슴: '벤치프레스', 등: '랫풀다운', 하체: '스쿼트랙', 어깨: '덤벨랙', 이두: '바벨컬 존', 삼두: '케이블', 둔근: '힙 머신', 복근: '매트', 유산소: '트레드밀' };
@@ -90,6 +127,20 @@ function ssukLines(now, p) {
   return lines;
 }
 
+// 앱을 열면 바로 보이는 자리: 오늘 마친 운동과 '기록하기'
+function Today() {
+  const key = today.value, day = days.value[key], list = sessions(day), open = openRun(day, key, key, minute.value);
+  const cur = list.find(s => s.n === open && s.items.length), done = list.filter(s => s.n !== open && s.items.some(it => it.sets.some(isDone)));
+  const go = n => { goDay(key); if (n) run.value = n; scrollTo(0, 0); };
+  const rested = Object.entries(lastTrained(days.value, catalog.value, key)).filter(([m, v]) => m !== '유산소' && v.ago >= 2 && v.ago <= 60).sort((a, b) => b[1].ago - a[1].ago).slice(0, 3);
+  const parts = cur ? dayMuscles(cur, catalog.value).map(p => p.m).slice(0, 2).join(', ') : '';
+  return html`<section class="today">
+    ${done.map(s => html`<${BakedRow} key=${s.n} day=${day} s=${s} icon="right" title=${list.length > 1 ? `${s.nth}번째 운동` : '오늘 운동, 잘 쪄졌어요'} onClick=${() => go()} />`)}
+    <div class="start-main"><button class=${cx('btn big grow', (cur || !done.length) && 'primary')} onClick=${() => go(!cur && done.length ? nextRun(day) : null)}><${Icon} name=${cur ? 'dumbbell' : 'plus'} /> ${cur ? '이어서 기록하기' : done.length ? '한 번 더 기록하기' : '기록하기'}</button><button class="btn big" onClick=${() => openSheet('cardio')}><${Icon} name="run" /> 유산소</button></div>
+    <p>${cur ? `지금 ${[parts, statWords(dayStats(cur))].filter(Boolean).join(' ') || '종목을 고르는 중'}` : !done.length && rested.length ? `오래 쉰 부위: ${rested.map(([m, v]) => `${m} ${v.ago}일`).join(', ')}` : ''}</p>
+  </section>`;
+}
+
 // 간판 바꾸기. 추천 이름을 고르거나 직접 짓는다.
 export function SignSheet() {
   const [name, setName] = useState(settings.value.gymName), v = name.trim();
@@ -116,11 +167,11 @@ function Week() {
   const goals = goalProgress(s.goals, now.sub), ago = lastTrained(days.value, catalog.value, today.value);
   const title = week.value === 0 ? '이번 주' : week.value === -1 ? '지난주' : `${-week.value}주 전`;
   return html`<section class="week-box">
-    <header><div><h2>${title} 떡 쌓기</h2><p>${shortDate(now.from)} ~ ${shortDate(now.to)}, ${now.workouts}번 ${now.total}세트</p></div><div><button class="icon-btn" aria-label="이전 주" onClick=${() => { week.value--; }}><${Icon} name="left" /></button><button class="icon-btn" aria-label="다음 주" disabled=${week.value >= 0} onClick=${() => { week.value++; }}><${Icon} name="right" /></button></div></header>
+    <header><div><h2>${title} 떡 쌓기</h2><p>${shortDate(now.from)} ~ ${shortDate(now.to)}, ${now.workouts}일 ${now.total}세트</p></div><div><button class="icon-btn" aria-label="이전 주" onClick=${() => { week.value--; }}><${Icon} name="left" /></button><button class="icon-btn" aria-label="다음 주" disabled=${week.value >= 0} onClick=${() => { week.value++; }}><${Icon} name="right" /></button></div></header>
     <${GoalRows} goals=${goals} live=${week.value === 0} />
     <button class="link" onClick=${() => openSheet('goals')}>목표 바꾸기</button>
     <div class="bars-head"><h3>부위별 세트</h3><p><i class="key"></i>${title}<i class="key was"></i>${week.value === 0 ? '지난주' : '그 전 주'}</p></div>
-    <${PartBars} main=${now.main} before=${before.main} show=${m => !!ago[m]} none=${week.value === 0 ? '이번 주는 아직이에요' : '안 했어요'}
+    <${PartBars} main=${now.main} before=${before.main} cardio=${[now.cardio, before.cardio]} show=${m => !!ago[m]} none=${week.value === 0 ? '이번 주는 아직이에요' : '안 했어요'}
       note=${m => (before.main[m] ? `${week.value === 0 ? '지난주' : '전주'} ${before.main[m]}` : ago[m] ? `${ago[m].ago}일 전` : '')} />
   </section>`;
 }

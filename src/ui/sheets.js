@@ -4,6 +4,7 @@ import { addDays, agoText, longDate, shortDate, shortDateDow, monthWeeks, shiftM
 import { bests } from '../lib/history.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
 import { dayMuscles, hasWorkout, newKey } from '../lib/workout.js';
+import { asDay, runMeta, runOf, sessions } from '../lib/sessions.js';
 import { num } from '../lib/units.js';
 import { matches, rankExercises } from '../lib/search.js';
 import * as A from './actions.js';
@@ -13,12 +14,13 @@ import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js'
 import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
 import { SummarySheet } from './finish.js';
+import { CardioSheet } from './cardio.js';
 import { SetChips, Trend } from './trend.js';
 import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { SignSheet } from './gym-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet };
+const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, cardio: CardioSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
@@ -27,8 +29,9 @@ const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
 
 function LoadSheet({ m: first = null }) {
   const [m, setM] = useState(first), [open, setOpen] = useState(null), [limit, setLimit] = useState(12);
+  // 하루에 두 번 한 날은 회차마다 따로 고를 수 있다. 유산소만 한 회차는 뺀다.
   const past = useMemo(() => Object.values(days.value).filter(d => d.date < date.value && hasWorkout(d)).sort((a, b) => b.date.localeCompare(a.date))
-    .map(d => ({ d, parts: dayMuscles(d, catalog.value) })), [days.value, date.value]);
+    .flatMap(d => sessions(d).reverse().map(s => ({ d: { ...asDay(d, s), n: s.n }, parts: dayMuscles(s, catalog.value).filter(p => p.m !== '유산소') }))).filter(x => x.parts.length), [days.value, date.value]);
   const list = past.filter(x => !m || (x.parts[0] && x.parts.some(p => p.m === m && p.sets >= x.parts[0].sets * 0.5)));
   const saved = m ? [] : Object.values(routines.value);
   const start = (items, gym) => { closeSheet(); A.loadPlan(items, { gym }); };
@@ -36,7 +39,7 @@ function LoadSheet({ m: first = null }) {
     <${ChipRow} label="부위">${MUSCLES.filter(x => x.id !== '유산소').map(x => html`<${Chip} tone=${x.tone} on=${m === x.id} onClick=${() => { setM(m === x.id ? null : x.id); setLimit(12); }}>${x.id}<//>`)}<//>
     ${saved.length > 0 && html`<h3 class="list-title">저장한 루틴</h3><ul class="cards">${saved.map(r => html`<${Plan} key=${r.id} title=${r.name} sub=${`${r.items.length}종목`} items=${r.items} open=${open === r.id} onOpen=${() => setOpen(open === r.id ? null : r.id)} onStart=${() => start(r.items)} extra=${html`<button class="btn small" onClick=${() => openSheet('routine', { id: r.id })}>고치기</button>`} />`)}</ul>`}
     <h3 class="list-title">지난 운동</h3>
-    <ul class="cards">${list.slice(0, limit).map(({ d, parts }) => html`<${Plan} key=${d.date} title=${parts.slice(0, 2).map(p => p.m).join(', ') || '유산소'} tone=${parts[0] && toneOf(parts[0].m)} sub=${`${shortDateDow(d.date)}, ${agoText(d.date, today.value)}${d.gym ? `, ${gymShort(d.gym)}` : ''}`} items=${d.items} open=${open === d.date} onOpen=${() => setOpen(open === d.date ? null : d.date)} onStart=${() => start(d.items, d.gym)} />`)}</ul>
+    <ul class="cards">${list.slice(0, limit).map(({ d, parts }) => html`<${Plan} key=${`${d.date}-${d.n}`} title=${parts.slice(0, 2).map(p => p.m).join(', ') || '유산소'} tone=${parts[0] && toneOf(parts[0].m)} sub=${`${shortDateDow(d.date)}, ${agoText(d.date, today.value)}${d.gym ? `, ${gymShort(d.gym)}` : ''}`} items=${d.items} open=${open === `${d.date}-${d.n}`} onOpen=${() => setOpen(open === `${d.date}-${d.n}` ? null : `${d.date}-${d.n}`)} onStart=${() => start(d.items, d.gym)} />`)}</ul>
     ${!list.length && html`<p class="quiet">${m ? `${m}을 한 날이 아직 없어요.` : '아직 지난 운동이 없어요.'}</p>`}
     ${list.length > limit && html`<button class="btn wide" onClick=${() => setLimit(limit + 20)}>더 보기</button>`}
   <//>`;
@@ -64,8 +67,9 @@ function RoutineSheet({ id }) {
 // ── 종목 메뉴 ────────────────────────────────────
 
 function ItemSheet({ k }) {
-  const it = dayItem(k), list = days.value[date.value]?.items ?? [], n = list.findIndex(x => x.k === k);
+  const it = dayItem(k);
   if (!it) return null;
+  const list = days.value[date.value].items.filter(x => runOf(x) === runOf(it)), n = list.findIndex(x => x.k === k);
   const ex = catalog.value[it.ex];
   const Row = ({ icon, onClick, children, danger, disabled }) => html`<button class=${cx('menu-row', danger && 'danger')} disabled=${disabled} onClick=${onClick}><${Icon} name=${icon} /> ${children}</button>`;
   return html`<${Sheet} title=${ex?.name ?? '종목'}>
@@ -119,7 +123,7 @@ function usual(key) {
 }
 
 function GymSheet() {
-  const cur = days.value[date.value]?.gym ?? null, guess = usual(date.value);
+  const cur = runMeta(days.value[date.value], A.fillRun()).gym, guess = usual(date.value);
   const [name, setName] = useState('');
   const list = [...settings.value.gyms].filter(g => !g.off).sort((a, b) => (b.id === guess) - (a.id === guess));
   const pick = id => { A.setGym(id); closeSheet(); };

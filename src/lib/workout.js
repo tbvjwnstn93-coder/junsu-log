@@ -1,9 +1,11 @@
 import { toKg } from './units.js';
+import { runOf } from './sessions.js';
 
 // 하루 기록의 모양
-// { date, gym, memo, items: [{ k, ex, memo, sets: [{ w, u, r, rir, t, ok, at, sec, km }] }] }
+// { date, gym, memo, items: [{ k, ex, n, memo, sets: [{ w, u, r, rir, t, ok, at, sec, km, eff }] }], runs }
 // w: 무게(null은 맨몸, 아예 없으면 아직 안 적은 것), u: 'lb'일 때만, r: 횟수, rir: 더 할 수 있던 횟수, t: 세트 종류, ok: 마친 세트, at: 마친 시각
-// 시간으로 적는 종목(유산소, 수업)은 sec, km를 쓴다.
+// 시간으로 적는 종목(유산소, 수업)은 sec, km를 쓴다. eff는 세기(1 가볍게, 2 보통, 3 힘들게).
+// n과 runs는 하루에 여러 번 운동한 날에만 있다(sessions.js).
 
 export const SET_TYPES = [
   { id: 'work', label: '본세트' },
@@ -26,31 +28,35 @@ export const competes = s => isDone(s) && ['work', 'drop'].includes(setType(s));
 
 export const doneSets = day => (day?.items ?? []).flatMap(it => it.sets.filter(isDone));
 export const hasWorkout = day => (day?.items ?? []).some(it => it.sets.some(isDone));
-export const isBlank = day => !day || (!day.items.length && !day.memo?.trim());
+export const isBlank = day => !day || (!day.items.length && !day.memo?.trim() && !Object.values(day.runs ?? {}).some(r => r.memo?.trim()));
 // 헬스장만 고르고 아직 아무것도 안 적은 날은 남겨 둔다. 정말 아무것도 없을 때만 지운다.
-export const isVoid = day => isBlank(day) && !day?.gym;
+export const isVoid = day => isBlank(day) && !day?.gym && !Object.values(day?.runs ?? {}).some(r => r.gym);
 
-// 오늘 요약: 종목, 세트, 볼륨(kg), 걸린 시간(분)
+// 오늘 요약: 종목, 세트(유산소는 빼고), 볼륨(kg), 유산소 분과 거리, 걸린 시간(분)
 export function dayStats(day) {
-  let sets = 0, volume = 0, exercises = 0, minutes = 0;
-  const at = [];
+  let sets = 0, volume = 0, exercises = 0, minutes = 0, km = 0;
+  const at = {};
   for (const it of day?.items ?? []) {
     const done = it.sets.filter(isDone);
     if (done.length) exercises++;
     for (const s of done) {
-      if (s.sec) { minutes += s.sec / 60; }
-      if (counts(s)) sets++;
+      if (s.sec) minutes += s.sec / 60;
+      if (s.km) km += s.km;
+      if (counts(s) && s.sec === undefined) sets++;
       if (s.w && s.r) volume += toKg(s.w, s.u) * s.r;
-      if (s.at) at.push(s.at);
+      if (s.at) (at[runOf(it)] ??= []).push(s.at);
     }
   }
-  return { exercises, sets, volume: Math.round(volume), minutes: Math.round(minutes), span: spanMinutes(at) };
+  // 회차 사이에 비는 시간은 운동 시간이 아니다. 회차마다 재서 더한다.
+  const spans = Object.values(at).map(spanMinutes).filter(Boolean);
+  return { exercises, sets, volume: Math.round(volume), minutes: Math.round(minutes), km: Math.round(km * 100) / 100, span: spans.length ? spans.reduce((a, b) => a + b, 0) : null };
 }
 
 // 세트를 마친 시각들로 운동 시간을 잰다.
 // 45분 넘게 비면 다른 때 고친 것으로 보고 떼어 내고, 세트가 가장 많이 모인 덩어리만 쓴다.
 // 한꺼번에 몰아 적은 날(10분 미만)은 시간으로 치지 않는다.
-export function spanMinutes(at) {
+export const spanMinutes = at => spanOf(at)?.min ?? null;
+export function spanOf(at) {
   if (at.length < 3) return null;
   const sorted = [...at].sort((a, b) => a - b);
   let best = [], cur = [sorted[0]];
@@ -59,8 +65,8 @@ export function spanMinutes(at) {
     else { if (cur.length > best.length) best = cur; cur = [t]; }
   }
   if (cur.length > best.length) best = cur;
-  const min = (best[best.length - 1] - best[0]) / 60e3;
-  return best.length >= at.length / 2 && min >= 10 ? Math.round(min) : null;
+  const from = best[0], to = best[best.length - 1], min = Math.round((to - from) / 60e3);
+  return best.length >= at.length / 2 && to - from >= 10 * 60e3 ? { from, to, min } : null;
 }
 
 // 그날 운동한 부위를 세트 수가 많은 순서로.

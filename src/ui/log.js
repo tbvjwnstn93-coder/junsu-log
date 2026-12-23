@@ -1,41 +1,67 @@
 import { html, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
 import { days, catalog, history, records, routines, settings } from '../data/store.js';
-import { addDays, agoText, dow, longDate, monthOf, dayOf, durationText, shortDateDow } from '../lib/dates.js';
+import { addDays, agoText, dow, longDate, monthOf, dayOf, shortDateDow } from '../lib/dates.js';
 import { judge, lastRecord, target } from '../lib/history.js';
-import { dayStats, hasWorkout, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
+import { dayMuscles, dayStats, isDone, SET_TYPES, setType, setTypeShort } from '../lib/workout.js';
+import { asDay, nextRun, runMeta, sessions } from '../lib/sessions.js';
+import { EFFORT } from '../lib/export-text.js';
 import { basisShort, toneOf } from '../lib/muscles.js';
 import { kgHint, num, platesPerSide, platesText, stepWeight } from '../lib/units.js';
 import { lastTrained } from '../lib/weekly.js';
 import * as A from './actions.js';
-import { active, buzz, date, goDay, openSheet, pad, today, touch } from './state.js';
-import { stopRest } from './timer.js';
+import { active, date, goDay, openSheet, pad, run, today, touch } from './state.js';
+import { Baked, statWords } from './baked.js';
 import { Icon } from './icons.js';
 import { HoldButton, Sticker, cx } from './bits.js';
 
 const gymOf = id => settings.value.gyms.find(g => g.id === id);
 export const gymShort = id => gymOf(id)?.short || gymOf(id)?.name || '';
 
+// 하루 화면. 마친 회차는 쌓은 떡으로, 지금 적는 회차는 종목 칸으로 나온다.
 export function LogTab() {
-  const key = date.value, day = days.value[key];
-  const items = day?.items ?? [];
-  // 남은 세트 없이 끝냈으면 쉬는 시간도 끝이다. 마무리 화면을 보는 동안 울리지 않게 한다.
-  const finish = () => { if (key === today.value && items.every(it => it.sets.every(isDone))) stopRest(); buzz(); openSheet('summary'); };
+  const key = date.value, day = days.value[key], list = sessions(day), cur = A.runNow();
+  const fresh = cur != null && !list.some(s => s.n === cur);   // 아직 아무것도 안 넣은 회차
+  const all = fresh ? [...list, { n: cur, nth: list.length + 1, items: [], ...runMeta(day, cur) }] : list, many = all.length > 1;
   return html`<div class="log">
-    <${DayHead} day=${day} />
-    ${items.length ? html`
-      <div class="exercises">${items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} n=${n} day=${day} />`)}</div>
-      <div class="log-actions">
-        <button class="btn primary" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 추가</button>
-        <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
-      </div>
-      <${DayMemo} day=${day} />
-      ${hasWorkout(day) && html`<button class="btn wide finish" onClick=${finish}>${key === today.value ? '오늘 운동 정리하기' : '이날 운동 정리하기'}</button>`}`
-    : html`<${EmptyDay} />`}
+    <${DayHead} day=${day} cur=${cur} />
+    ${all.map(s => (s.n === cur ? html`<${Writing} key=${`w${s.n}`} day=${day} s=${s} many=${many} />` : html`<${Baked} key=${`${key}-${s.n}`} day=${day} s=${s} many=${many} wide=${cur == null && s === all.at(-1)} />`))}
+    ${cur == null && html`<${Again} n=${nextRun(day)} />`}
   </div>`;
 }
 
-function DayHead({ day }) {
-  const key = date.value, isToday = key === today.value, s = dayStats(day);
+// ── 지금 적는 회차 ──
+function Writing({ day, s, many }) {
+  const key = date.value, isToday = key === today.value, part = useMemo(() => (day ? asDay(day, s) : null), [day, s.n]);
+  if (!s.items.length) return s.n > 1 ? html`<${NewRun} s=${s} />` : html`<${EmptyDay} />${s.memo && html`<${RunMemo} s=${s} />`}`;
+  const again = !!s.end || key < today.value;                  // 마친 것을 다시 펼친 것
+  const end = () => { if (again) { active.value = null; pad.value = null; run.value = null; } else { A.finishRun(s.n); openSheet('summary', { n: s.n }); } };
+  return html`<section class="writing">
+    ${(many || again) && html`<header class="run-head"><h2>${many ? `${s.nth}번째 운동` : '운동 고치기'}</h2>${again && html`<button class="btn small" onClick=${end}>다 고쳤어요</button>`}</header>`}
+    <div class="exercises">${s.items.map((it, n) => html`<${ExerciseCard} key=${it.k} it=${it} n=${n} day=${part} />`)}</div>
+    <div class="log-actions">
+      <button class="btn primary" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 추가</button>
+      <button class="btn" onClick=${() => openSheet('load')}><${Icon} name="history" size=${20} /> 불러오기</button>
+      <button class="btn" onClick=${() => openSheet('cardio')}><${Icon} name="run" size=${20} /> 유산소</button>
+    </div>
+    <${RunMemo} s=${s} />
+    ${(again || s.items.some(it => it.sets.some(isDone))) && html`<button class=${cx('btn wide finish', !again && 'primary big')} onClick=${end}>${again ? '다 고쳤어요' : isToday ? (many ? `${s.nth}번째 운동 마치기` : '운동 마치기') : '이날 운동 정리하기'}</button>`}
+  </section>`;
+}
+
+// ── 모두 마친 뒤: 한 번 더 ──
+function Again({ n }) {
+  const start = () => { run.value = n; };
+  if (date.value !== today.value) return html`<button class="btn ghost" onClick=${start}><${Icon} name="plus" size=${20} /> 이날 운동 더 넣기</button>`;
+  return html`<section class="again"><h2>또 운동하나요?</h2><div><button class="btn grow" onClick=${start}><${Icon} name="plus" /> 한 번 더 기록하기</button><button class="btn" onClick=${() => openSheet('cardio')}><${Icon} name="run" size=${20} /> 유산소</button></div></section>`;
+}
+
+// 두 번째부터의 시작 화면. 앞에 마친 떡이 보이므로 짧게.
+function NewRun({ s }) {
+  return html`<section class="new-run"><header class="run-head"><h2>${s.nth}번째 운동</h2><button class="btn small" onClick=${() => { run.value = null; }}>안 할래요</button></header><${Starts} /></section>`;
+}
+
+function DayHead({ day, cur }) {
+  const key = date.value, isToday = key === today.value, s = dayStats(day), gym = cur != null && gymOf(runMeta(day, cur).gym);
   return html`<header class="day-head">
     <div class="day-row">
       <button class="day-title" onClick=${() => openSheet('jump')} aria-label=${`${longDate(key)}, 날짜 고르기`}><strong>${monthOf(key)}월 ${dayOf(key)}일</strong><span>${isToday ? '오늘' : agoText(key, today.value)}, ${dow(key)}요일</span></button>
@@ -45,33 +71,37 @@ function DayHead({ day }) {
         <button class="icon-btn" aria-label="다음 날" disabled=${key >= addDays(today.value, 7)} onClick=${() => goDay(addDays(key, 1))}><${Icon} name="right" /></button>
       </div>
     </div>
-    <div class="day-meta">
-      <button class=${cx('gym', !day?.gym && 'unset')} onClick=${() => openSheet('gym')}><${Icon} name="pin" size=${18} /> ${gymOf(day?.gym)?.name ?? '헬스장 고르기'}</button>
-      ${s.exercises > 0 && html`<p>${[s.sets && `${s.sets}세트`, s.minutes && `유산소 ${durationText(s.minutes)}`, s.span && durationText(s.span)].filter(Boolean).join(', ')}</p>`}
-    </div>
+    ${(cur != null || s.exercises > 0) && html`<div class="day-meta">
+      ${cur != null && html`<button class=${cx('gym', !gym && 'unset')} onClick=${() => openSheet('gym')}><${Icon} name="pin" size=${18} /> ${gym?.name ?? '헬스장 고르기'}</button>`}
+      ${s.exercises > 0 && html`<p>${statWords(s)}</p>`}
+    </div>`}
   </header>`;
 }
 
 // 빈 날: 무엇을 할지 고르는 일을 가장 짧게.
 function EmptyDay() {
-  const last = lastTrained(days.value, catalog.value, date.value);
-  const parts = Object.entries(last).filter(([m]) => m !== '유산소').sort((a, b) => b[1].ago - a[1].ago);
-  const fresh = parts.filter(([, v]) => v.ago <= 60), saved = Object.values(routines.value);
   const when = Math.sign(date.value.localeCompare(today.value));
   return html`<section class="empty">
     <${Sticker} name=${when < 0 ? 'rest' : 'hello'} size=${148} />
     <h1>${when < 0 ? '이날은 쉬었어요' : when > 0 ? '미리 짜 둘까요?' : '오늘은 어디를 빚을까요?'}</h1>
-    <button class="btn primary big" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 고르기</button>
-    ${saved.length > 0 && html`<div class="starts"><h2>저장한 루틴</h2><div class="start-list">${saved.map(r => html`<button class="start" key=${r.id} onClick=${() => A.loadPlan(r.items)}><b>${r.name}</b><span>${r.items.length}종목</span></button>`)}</div></div>`}
-    ${fresh.length > 0 && html`<div class="starts"><h2>지난번 그대로 시작하기</h2><div class="start-list">${fresh.map(([m, v]) => html`<button class="start" key=${m} data-tone=${toneOf(m)} onClick=${() => openSheet('load', { m })}><i class="dot"></i><b>${m}</b><span>${agoText(v.date, date.value)}</span></button>`)}</div></div>`}
+    <${Starts} />
   </section>`;
 }
 
-function DayMemo({ day }) {
+// 시작하는 네 가지 길: 종목 고르기, 유산소, 저장한 루틴, 지난번 그대로
+function Starts() {
+  const last = lastTrained(days.value, catalog.value, date.value), here = new Set(dayMuscles(days.value[date.value], catalog.value).map(p => p.m));
+  const fresh = Object.entries(last).filter(([m, v]) => m !== '유산소' && v.ago <= 60 && !here.has(m)).sort((a, b) => b[1].ago - a[1].ago), saved = Object.values(routines.value);
+  return html`<div class="start-main"><button class="btn primary big" onClick=${() => openSheet('picker')}><${Icon} name="plus" /> 종목 고르기</button><button class="btn big" onClick=${() => openSheet('cardio')}><${Icon} name="run" /> 유산소</button></div>
+    ${saved.length > 0 && html`<div class="starts"><h2>저장한 루틴</h2><div class="start-list">${saved.map(r => html`<button class="start" key=${r.id} onClick=${() => A.loadPlan(r.items)}><b>${r.name}</b><span>${r.items.length}종목</span></button>`)}</div></div>`}
+    ${fresh.length > 0 && html`<div class="starts"><h2>지난번 그대로 시작하기</h2><div class="start-list">${fresh.map(([m, v]) => html`<button class="start" key=${m} data-tone=${toneOf(m)} onClick=${() => openSheet('load', { m })}><i class="dot"></i><b>${m}</b><span>${agoText(v.date, date.value)}</span></button>`)}</div></div>`}`;
+}
+
+function RunMemo({ s }) {
   const ref = useRef(null);
   const fit = () => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; } };
-  useEffect(fit, [day?.memo, date.value]);
-  return html`<label class="day-memo"><span>메모</span><textarea ref=${ref} rows="1" maxlength="2000" placeholder="몸 상태, 통증, 오늘 느낌" value=${day?.memo ?? ''} onInput=${e => { A.setDayMemo(e.currentTarget.value); fit(); }}></textarea></label>`;
+  useEffect(fit, [s.memo, date.value]);
+  return html`<label class="day-memo"><span>메모</span><textarea ref=${ref} rows="1" maxlength="2000" placeholder="몸 상태, 통증, 오늘 느낌" value=${s.memo} onInput=${e => { A.setRunMemo(s.n, e.currentTarget.value); fit(); }}></textarea></label>`;
 }
 
 // ── 종목 한 칸 ──────────────────────────────────
@@ -104,6 +134,9 @@ function ExerciseCard({ it, n, day }) {
 function NextUp({ day, n }) {
   const next = day.items.slice(n + 1).find(x => x.sets.some(s => !isDone(s)));
   if (!next || active.value || day.items.slice(0, n).some(x => x.sets.some(s => !isDone(s)))) return null;
+  // 방금 마친 종목에만 붙인다. 마친 칸마다 같은 말이 나오면 눈에 안 들어온다.
+  const at = x => Math.max(0, ...x.sets.map(s => s.at ?? 0)), ended = day.items.filter(x => x.sets.every(isDone));
+  if (day.items[n] !== ended.reduce((a, x) => (at(x) >= at(a) ? x : a))) return null;
   const i = next.sets.findIndex(s => !isDone(s));
   return html`<button class="next-up" onClick=${() => { active.value = { k: next.k, i }; document.getElementById(`ex-${next.k}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' }); }}>다음: ${catalog.value[next.ex]?.name}</button>`;
 }
@@ -116,7 +149,7 @@ function Piece({ s, i, ex, prev, on, rec, onTap }) {
   const words = `${i + 1}세트, ${load(s) || '무게 없음'}${typeof s.w === 'number' ? (s.u ?? 'kg') : ''} ${reps(s)}${s.rir != null ? `, RIR ${num(s.rir)}` : ''}${done ? ', 완료' : ''}${rec ? ', 떡상' : ''}`;
   return html`<li><button class=${cx('piece', done ? 'cooked' : 'dough', on && 'on', kind !== 'work' && kind)} aria-label=${words} aria-pressed=${on} onClick=${onTap}>
     <span class="load">${load(s) || '무게'}${typeof s.w === 'number' && html`<small>${s.u ?? 'kg'}</small>`}</span>
-    <span class="reps">${reps(s) || (s.sec !== undefined ? '시간' : '횟수')}${done && s.rir != null && html`<em>R${num(s.rir)}</em>`}</span>
+    <span class="reps">${reps(s) || (s.sec === undefined ? '횟수' : done ? EFFORT[s.eff] ?? '' : '시간')}${done && s.rir != null && html`<em>R${num(s.rir)}</em>`}</span>
     <span class="was">${prev ? `${load(prev)}${reps(prev) ? (prev.sec !== undefined ? ` ${reps(prev)}` : `×${prev.r}`) : ''}` : kind === 'work' ? '' : ' '}</span>
     ${kind !== 'work' && html`<b class="kind">${setTypeShort(s)}</b>`}
     ${rec && html`<b class="risen">떡상</b>`}

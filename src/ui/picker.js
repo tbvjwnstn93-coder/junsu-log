@@ -9,6 +9,7 @@ import { classify } from '../lib/classify.js';
 import { muscle } from '../lib/muscles.js';
 import { num } from '../lib/units.js';
 import { newKey } from '../lib/workout.js';
+import { runMeta, runOf } from '../lib/sessions.js';
 import { saveExercises } from '../data/store.js';
 import * as A from './actions.js';
 import { closeSheet, date, openSheet, say, today } from './state.js';
@@ -22,7 +23,7 @@ export function PickerSheet({ swap = null }) {
   const [q, setQ] = useState('');
   const [f, setF] = useState({ ...kept });
   const [added, setAdded] = useState([]);
-  const gymId = days.value[date.value]?.gym ?? null, gym = settings.value.gyms.find(g => g.id === gymId);
+  const n = A.fillRun(), gymId = runMeta(days.value[date.value], n).gym, gym = settings.value.gyms.find(g => g.id === gymId);
   const set = patch => { const next = { ...f, ...patch }; setF(next); Object.assign(kept, next); };
 
   const all = useMemo(() => {
@@ -32,7 +33,7 @@ export function PickerSheet({ swap = null }) {
   const filters = { query: q, m: f.m, brand: f.brand, type: f.type, gym: f.here ? gymId : null };
   const list = useMemo(() => rankExercises(filterExercises(all, filters), history.value, gymId), [all, q, f, gymId, history.value]);
   const facet = useMemo(() => facets(all, filters), [all, q, f, gymId]);
-  const here = new Set((days.value[date.value]?.items ?? []).map(it => it.ex));
+  const here = new Set((days.value[date.value]?.items ?? []).filter(it => runOf(it) === n).map(it => it.ex));
   const [limit, setLimit] = useState(60);
   const box = useRef(null);
 

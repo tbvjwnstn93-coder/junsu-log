@@ -2,9 +2,11 @@ import { signal, batch } from '../../vendor/preact.js';
 import { todayKey } from '../lib/dates.js';
 
 export const today = signal(todayKey());
-export const tab = signal('log');
+export const tab = signal('gym');            // 첫 화면은 떡 체육관. 운동하던 중이면 app.js가 기록으로 바꾼다
 export const date = signal(todayKey());
 export const active = signal(null);        // 지금 적는 세트 { k: 종목 줄, i: 세트 번호 }
+export const run = signal(null);           // 골라서 적는 회차. null이면 알아서(하는 중인 회차, 없으면 끝난 화면)
+export const minute = signal(Date.now());  // 1분마다 바뀐다. 오래 둔 운동을 끝난 것으로 볼 때 쓴다
 export const pad = signal(null);           // 숫자판 { kind: 'w'|'r', k, i }
 export const user = signal(undefined);     // undefined 확인 중, null 로그인 안 함
 export const demo = signal(false);
@@ -46,16 +48,17 @@ export function say(text, { action, label, ms = 3200, tone } = {}) {
 export const hush = () => { clearTimeout(toastTimer); toast.value = null; };
 
 export function goDay(key) {
-  batch(() => { date.value = key; active.value = null; pad.value = null; tab.value = 'log'; });
+  batch(() => { date.value = key; run.value = null; active.value = null; pad.value = null; tab.value = 'log'; });
 }
 
 // 자정이 아니라 새벽 4시에 날이 바뀐다. 앱을 켜 둔 채 날이 바뀌면 화면도 새날로 옮긴다.
 export function tickDay() {
+  minute.value = Date.now();
   const now = todayKey();
   if (now === today.value) return;
   const wasToday = date.value === today.value;
   today.value = now;
-  if (wasToday && !sheets.value.length) { date.value = now; active.value = null; }
+  if (wasToday && !sheets.value.length) { date.value = now; run.value = null; active.value = null; }
 }
 
 // ── 손맛 ────────────────────────────────────────

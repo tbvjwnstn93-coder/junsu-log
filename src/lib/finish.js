@@ -1,6 +1,7 @@
 import { competes, dayMuscles, dayStats, isDone } from './workout.js';
 import { e1rm } from './history.js';
 import { num, toKg } from './units.js';
+import { sessions } from './sessions.js';
 
 // 운동을 마치고 보여 줄 비교. 화면은 src/ui/finish.js.
 
@@ -23,9 +24,9 @@ const sign = n => (n > 0 ? '+' : '-');
 export function compareSets(now, before, { assist = false } = {}) {
   const a = topSet(now, { assist }), b = topSet(before, { assist });
   if (!a || !b) return null;
-  if (a.sec !== undefined || b.sec !== undefined) {
-    const d = Math.round(((a.sec ?? 0) - (b.sec ?? 0)) / 60);
-    return d ? { dir: Math.sign(d), text: `${sign(d)}${Math.abs(d)}분` } : { dir: 0, text: '그대로' };
+  if (a.sec !== undefined || b.sec !== undefined) { // 유산소는 모두 더한 시간, 같으면 거리
+    const x = timeTotal(now), y = timeTotal(before), d = Math.round((x.sec - y.sec) / 60), k = Math.round((x.km - y.km) * 10) / 10;
+    return d ? { dir: Math.sign(d), text: `${sign(d)}${Math.abs(d)}분` } : k && x.km && y.km ? { dir: Math.sign(k), text: `${sign(k)}${num(Math.abs(k), 1)}km` } : { dir: 0, text: '그대로' };
   }
   const same = (a.u ?? 'kg') === (b.u ?? 'kg'), unit = same ? a.u ?? 'kg' : 'kg';
   const dw = same ? (a.w ?? 0) - (b.w ?? 0) : toKg(a.w, a.u) - toKg(b.w, b.u), dr = (a.r ?? 0) - (b.r ?? 0);
@@ -39,12 +40,20 @@ export function compareSets(now, before, { assist = false } = {}) {
   return ds > 0 ? { dir: 1, text: `+${ds}세트` } : { dir: 0, text: '그대로' };
 }
 
-// 가장 많이 한 부위가 같은 바로 전 날. '지난 등 운동'과 견줄 때 쓴다.
-export function sameDayBefore(days, catalog, key) {
-  const m = dayMuscles(days[key], catalog)[0]?.m;
+export function timeTotal(sets) {
+  const done = (sets ?? []).filter(isDone), sum = k => done.reduce((a, s) => a + (s[k] ?? 0), 0);
+  return { sec: sum('sec'), km: Math.round(sum('km') * 100) / 100, eff: Math.max(0, ...done.map(s => s.eff ?? 0)) };
+}
+
+// 가장 많이 한 부위가 같은 바로 전 운동(회차). '지난 등 운동'과 견줄 때 쓴다.
+export function sameRunBefore(days, catalog, key, n = 1) {
+  const now = sessions(days[key]).find(s => s.n === n), m = now && dayMuscles(now, catalog)[0]?.m;
   if (!m) return null;
-  const date = Object.keys(days).filter(k => k < key).sort().findLast(k => dayMuscles(days[k], catalog)[0]?.m === m);
-  return date ? { m, date, stats: dayStats(days[date]) } : null;
+  for (const date of Object.keys(days).filter(k => k <= key).sort().reverse()) {
+    const s = sessions(days[date]).findLast(x => (date < key || x.n < n) && dayMuscles(x, catalog)[0]?.m === m);
+    if (s) return { m, date, stats: dayStats(s) };
+  }
+  return null;
 }
 
 // 세트를 마친 시각 사이의 가운데값(초). 20초가 안 되거나 10분이 넘는 틈은 몰아 적었거나 자리를 비운 것이라 뺀다.

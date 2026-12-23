@@ -1,7 +1,7 @@
 import { html, useMemo, useRef, useState } from '../../vendor/preact.js';
-import { agoText, longDate, shortDate, shortDateDow } from '../lib/dates.js';
+import { agoText, durationText, longDate, shortDate, shortDateDow } from '../lib/dates.js';
 import { e1rm } from '../lib/history.js';
-import { setText } from '../lib/export-text.js';
+import { EFFORT, setText } from '../lib/export-text.js';
 import { competes } from '../lib/workout.js';
 import { num, toKg } from '../lib/units.js';
 import { gymShort } from './log.js';
@@ -9,7 +9,7 @@ import { today } from './state.js';
 import { cx } from './bits.js';
 
 // 세트 한 칸 글자. 45kg × 12회, R2
-export const setWords = s => setText(s).replace(' x ', ' × ').replace(' | RIR ', ', R').replace(' | ', ', ');
+export const setWords = s => (s.sec !== undefined ? [s.sec > 0 && durationText(s.sec / 60), s.km > 0 && `${num(s.km)}km`, EFFORT[s.eff]].filter(Boolean).join(', ') : setText(s)).replace(' x ', ' × ').replace(' | RIR ', ', R').replace(' | ', ', ');
 export const SetChips = ({ sets }) => html`<p class="set-chips">${sets.map(s => html`<i class=${cx(!competes(s) && 'light')}>${setWords(s)}</i>`)}</p>`;
 
 const W = 320, H = 132, X = 14, TOP = 34, BOTTOM = 28;
