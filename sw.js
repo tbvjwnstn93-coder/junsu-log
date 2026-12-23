@@ -1,12 +1,13 @@
 // 인터넷이 없어도 열리게 앱 파일을 기기에 담아 둔다. 기록 자체는 여기서 다루지 않는다(Firestore와 기기 저장소가 맡는다).
 // VERSION과 FILES는 npm run release가 채운다. 손으로 고치지 않는다.
-const VERSION = '26.12.23-01201';
+const VERSION = '26.12.23-f69c1';
 const FILES = [
   './',
   'assets/fonts/NanumSquareRoundB.woff2',
   'assets/fonts/NanumSquareRoundEB.woff2',
   'assets/fonts/NanumSquareRoundR.woff2',
   'assets/fonts/tteok.woff2',
+  'assets/gym-first.webp',
   'assets/icons/apple-180.png',
   'assets/icons/icon-192.png',
   'assets/icons/icon-512.png',
@@ -58,6 +59,7 @@ const FILES = [
   'src/lib/units.js',
   'src/lib/weekly.js',
   'src/lib/workout.js',
+  'src/scene/crowd.js',
   'src/scene/goods.js',
   'src/scene/gym-scene.js',
   'src/scene/kit.js',
