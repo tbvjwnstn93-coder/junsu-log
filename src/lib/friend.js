@@ -1,3 +1,4 @@
+import { doneDays, goalOf, pairWeek } from './pair.js';
 import { addDays } from './dates.js';
 import { countsStrength, dayMuscles, isDone } from './workout.js';
 
@@ -58,7 +59,7 @@ export function newsDiff({ have, want, uid, since, today }) {
 export function readBoard(board, uid, today) {
   if (!board) return null;
   const other = board.members.find(m => m !== uid), at = (kind, who, date = today) => board.news[`${date}_${kind}_${who}`] ?? null;
-  return { other, name: board.names[other] ?? '친구', mine: board.names[uid] ?? '나', theirs: at('done', other), me: at('done', uid), cheered: !!at('cheer', other), sent: !!at('cheer', uid), before: at('done', other, addDays(today, -1)) };
+  return { other, name: board.names[other] ?? '친구', mine: board.names[uid] ?? '나', theirs: at('done', other), me: at('done', uid), cheered: !!at('cheer', other), sent: !!at('cheer', uid), before: at('done', other, addDays(today, -1)), brag: at('pull', other)?.rani ?? null, week: pairWeek(doneDays(board, uid), goalOf(board), today) };
 }
 // 받침에 따라 달라지는 조사. 한글로 끝나지 않는 별명은 받침이 없는 것으로 본다.
 export const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return w + (c >= 0 && c < 11172 && c % 28 ? a : b); };

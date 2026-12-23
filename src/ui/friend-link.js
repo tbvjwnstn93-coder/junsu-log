@@ -133,6 +133,17 @@ export async function cheer() {
   } catch { if (current(s)) say('전송을 확인하지 못했어요. 잠시 뒤에 다시 확인해 주세요.'); }
   finally { s.sending = false; }
 }
+// 별 넷부터 뽑으면 자랑한다. 하루 한 장이라 더 좋은 라니가 나왔을 때만 바꾼다. 못 보내도 뽑은 것은 그대로다.
+export function brag(id, better) {
+  const s = session.value, b = board.value, old = b?.news?.[`${today.value}_pull_${s.me}`]?.rani;
+  if (!current(s) || !link.value?.on || !b?.live || !s.api || s.leaving || (old && !better(old))) return;
+  s.api.put(s.code, { uid: s.me, kind: 'pull', date: today.value, rani: id }).catch(() => {});
+}
+export async function setGoal(n) {
+  const s = session.value, b = board.value;
+  if (!current(s) || !link.value?.on || !b?.live || !s.api || s.leaving) { say('인터넷이 연결되면 바꿀 수 있어요'); return; }
+  try { await s.api.setGoal(s.code, b, n); } catch { if (current(s)) say('바꾸지 못했어요. 잠시 뒤에 다시 눌러 주세요.'); }
+}
 // 번호가 같아도 기다리던 초대가 연결로 바뀌면 다른 요청의 결과를 버린다.
 function checkUnlinked(s) {
   check(s);

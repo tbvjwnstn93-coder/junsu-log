@@ -1,9 +1,9 @@
-import { settings } from '../data/store.js';
+import { settings, status } from '../data/store.js';
 import { isClosed, sessions } from '../lib/sessions.js';
 import { minute, today, user } from './state.js';
 
 export const W = {
-  prefix: 'junsu-log', host: true, beat: minute,
+  prefix: 'junsu-log', host: true, beat: minute, settled: () => !!status.value.friendReady,
   pic: 'gorani', picBoth: 'gorani-yell', picMe: 'ssuk',
   cheerIn: '당근', cheerOut: '떡', cheerInSub: '먹고 힘내라니',
   visitIn: () => `${settings.value.gymName}에 놀러 왔어요`, visitOut: () => '쑥떡이가 친구 밭에 놀러 갔어요',

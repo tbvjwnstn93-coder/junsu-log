@@ -1,4 +1,4 @@
-import { html, render, signal, useSignal } from '../vendor/preact.js';
+import { html, render, signal, useEffect, useSignal } from '../vendor/preact.js';
 import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
 import { openRun, sessions } from './lib/sessions.js';
@@ -7,6 +7,8 @@ import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
 import { GymTab, closeStage } from './ui/gym-tab.js';
+import { clearDraw, DrawTab, PullStage, tickets } from './ui/draw-tab.js';
+import { PairTickets } from './ui/pair.js';
 import { FriendLink, forget } from './ui/friend-link.js';
 import { CalendarTab } from './ui/calendar.js';
 import { MoreTab } from './ui/more.js';
@@ -17,9 +19,17 @@ import { openSheet } from './ui/state.js';
 
 const online = signal(navigator.onLine);
 const loginError = signal('');
-const TABS = [['gym', '체육관', 'tteok', GymTab], ['log', '기록', 'dumbbell', LogTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+const TABS = [['gym', '체육관', 'tteok', GymTab], ['log', '기록', 'dumbbell', LogTab], ['draw', '뽑기', 'ticket', DrawTab], ['calendar', '달력', 'calendar', CalendarTab], ['more', '더보기', 'gear', MoreTab]];
+
+// 뽑기 화면에서는 맨 위 띠도 하늘색으로 맞춘다. 하늘이 다 올라가면 바탕색으로 돌아온다.
+function paintEdge() {
+  const edge = document.querySelector('.top-edge'), land = document.querySelector('.draw-tab .land');
+  if (edge) edge.dataset.sky = land && land.getBoundingClientRect().bottom > edge.offsetHeight ? land.dataset.sky : '';
+}
+addEventListener('scroll', paintEdge, { passive: true });
 
 function App() {
+  useEffect(paintEdge);
   if (user.value === undefined) return html`<div class="splash"><${Sticker} name="hello" size=${150} /><p>준수 로그</p></div>`;
   if (!user.value) return html`<${Login} />`;
   const gymName = settings.value.gymName, tabName = (id, label) => (id === 'gym' && gymName.length <= 4 ? gymName : label); // 긴 이름은 아래 탭에 안 들어간다
@@ -31,9 +41,9 @@ function App() {
       <main id="main">${waiting ? html`<div class="splash inner"><${Sticker} name="steam" size=${130} /><p>기록을 불러오는 중</p></div>` : html`<${View} onSignOut=${leave} />`}</main>
       ${!waiting && status.value.ready && tab.value === 'gym' && !Object.keys(days.value).length && !demo.value && html`<${FirstRun} />`}
       <${TimerBar} />
-      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${tabName(id, label)}</button>`)}</nav>
+      <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} />${id === 'draw' && tab.value !== 'draw' && tickets() > 0 && html`<i class="badge">${Math.min(99, tickets())}</i>`}</span>${tabName(id, label)}</button>`)}</nav>
     </div>
-    <${Pad} /><${Sheets} /><${FriendLink} /><${Toast} />`;
+    <${Pad} /><${Sheets} /><${FriendLink} /><${PairTickets} /><${PullStage} /><${Toast} />`;
 }
 
 function NetNote() {
@@ -96,7 +106,7 @@ async function startDemo(empty = false) {
 
 async function leave() {
   tab.value = 'gym';
-  closeStage();
+  closeStage(); clearDraw();
   if (demo.value) {
     const m = await import('./data/demo.js');
     await m.endDemo();

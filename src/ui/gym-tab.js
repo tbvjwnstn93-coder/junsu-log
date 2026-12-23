@@ -1,4 +1,4 @@
-import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
+import { computed, html, signal, useEffect, useMemo, useRef, useState } from '../../vendor/preact.js';
 import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
 import { kv } from '../data/kv.js';
 import { addDays, shortDate } from '../lib/dates.js';
@@ -8,6 +8,9 @@ import { dayMuscles, dayStats, isDone } from '../lib/workout.js';
 import { nextRun, openRun, sessions } from '../lib/sessions.js';
 import { closeSheet, goDay, minute, openSheet, run, say, today, user } from './state.js';
 import { BakedRow, statWords } from './baked.js';
+import { friendsOf, rani } from '../lib/gacha.js';
+import { game } from './draw-tab.js';
+import { goDraw } from './pair.js';
 import { FriendCard } from './friend.js';
 import { view } from './friend-link.js';
 import { Icon } from './icons.js';
@@ -24,6 +27,7 @@ export function GymTab() {
     <${Scene} p=${p} />
     <${FriendCard} />
     <${Today} />
+    <${Ranis} />
     <${NextGift} p=${p} />
     <${Week} />
     <${Members} p=${p} />
@@ -38,12 +42,29 @@ const PHOTO = 'gym-photo', FIRST = 'assets/gym-first.webp';
 kv.get(PHOTO).then(v => { if (v) stage.photo ??= v; else new Image().src = FIRST; }).catch(() => {});
 
 // 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
-for (const f of ['vendor/three.js', ...['gym-scene', 'kit', 'room', 'stations', 'goods', 'tteok', 'crowd'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
+for (const f of ['vendor/three.js', ...['gym-scene', 'kit', 'folk', 'room', 'stations', 'goods', 'tteok', 'crowd'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
+
+// 놀러 온 라니. 고르기 전에는 별이 많은 라니부터 나온다. 회원이 많아서 세 마리까지만 세운다.
+const MOST = 3, ranis = computed(() => friendsOf(game().pulls, settings.value.ranis).slice(0, MOST));
+const BACK = ['헉, 헉. 떨어질 뻔했잖아요.', '말랑한 데 놔 주세요. 밖은 딱딱해요.', '저 못 나는 거 알면서 그래요?', '방금 그거 유산소로 쳐 주세요.'];
+// 옮긴 자리를 기억한다. 나와 있지 않은 라니의 자리는 남기지 않는다.
+function moveRani(id, spot) { const old = settings.value.spots ?? {}; saveSettings({ spots: { ...Object.fromEntries(ranis.value.filter(k => old[k]).map(k => [k, old[k]])), [id]: spot } }); }
+function Ranis() {
+  const list = ranis.value, any = game().pulls.length > 0;
+  return html`<button class="rani-row" onClick=${() => (any ? openSheet('ranis') : goDraw())}><span><b>${any ? '놀러 온 라니' : '라니 부르기'}</b><small>${any ? `${list.length} / ${MOST}마리, 체육관에서 끌어 옮겨 보세요` : '뽑으면 체육관에 놀러 와요'}</small></span>${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${42} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
+}
+export function RanisSheet() {
+  const list = ranis.value, have = friendsOf(game().pulls, undefined, Infinity);
+  const flip = id => { if (list.includes(id)) saveSettings({ ranis: list.filter(x => x !== id) }); else if (list.length < MOST) saveSettings({ ranis: [...list, id] }); else say(`${MOST}마리까지예요. 한 마리를 먼저 돌려보내 주세요.`); };
+  return html`<${Sheet} title="체육관에 부르기" sub=${`${MOST}마리까지. 체육관에서 끌면 자리를 옮길 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${() => closeSheet()}>체육관 보러 가기</button>`}>
+    <div class="album book pick"><ul>${have.map(id => { const r = rani(id), on = list.includes(id); return html`<li key=${id} data-star=${r.star}><button class=${cx(on && 'on')} aria-pressed=${on} onClick=${() => flip(id)}><${Sticker} name=${`rani-${id}`} size=${88} /><b>${r.name}</b></button></li>`; })}</ul></div>
+  <//>`;
+}
 
 function makeStage(info) {
   if (stage.making) return stage.making;
   const canvas = stage.canvas, mine = stage.making = import('../scene/gym-scene.js')
-    .then(m => m.mountGym(canvas, info, { onTap: hit => stage.onTap(hit), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
+    .then(m => m.mountGym(canvas, info, { onTap: hit => stage.onTap(hit), onMoved: moveRani, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
     .then(api => { if (stage.making !== mine) { api.stop(); throw new Error('그사이 로그아웃했다'); } return (stage.api = api); });
   return mine;
 }
@@ -63,7 +84,7 @@ function Scene({ p }) {
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart);
   const info = {
     stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, ...sceneOf(days.value[today.value], catalog.value, today.value, minute.value),
-    workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
+    workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, ranis: ranis.value, spots: settings.value.spots ?? {}, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
   };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
@@ -116,6 +137,8 @@ function lineFor(hit, { now, p, info }) {
     if (hit.id === '유산소' && now.cardio.minutes) return `이번 주 유산소 ${now.cardio.minutes}분`;
     return n ? `이번 주 ${hit.id} ${n}세트` : last ? `${hit.id}, ${last.ago}일째 쉬는 중` : `${hit.id} 기록이 아직 없어요`;
   }
+  if (hit.kind === 'rani') { const r = rani(hit.id); hit.name = r.name; return r.says; }
+  if (hit.kind === 'back') { hit.name = rani(hit.id).name; return pickLine(BACK); }
   if (hit.kind === 'guest') { hit.name = `${view.value?.name ?? '친구'}네 고라니`; return pickLine(GUEST); }
   if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return hit.role === 'cheer' ? pickLine(CHEERS) : hit.role === 'aid' ? SPOTS[info.part] : pickLine(m.says); }
   if (hit.kind === 'goods') { const g = GOODS.find(x => x.id === hit.id); hit.name = g.name; return hit.id === 'trophy' ? `지금까지 떡상 ${p.risen}번` : hit.id === 'neon' ? '이름 옆 연필을 누르면 간판을 바꿀 수 있어요' : `${g.at}번째 운동 날에 들어왔어요`; }

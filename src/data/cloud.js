@@ -141,7 +141,8 @@ export function listen(fb, db, uid) {
         const data = snap.data() ?? {};
         receiveMeta(name, name === 'settings' ? data : data.items);
       }
-      if (needed) status.value = { ...status.value, friendReady: mark(name, snap.metadata) };
+      // settled: 설정을 서버에서 한 번이라도 다 받았는지. 받기 전에는 뽑은 기록이 빠져 있을 수 있어 뽑기를 열지 않는다.
+      if (needed) status.value = { ...status.value, friendReady: mark(name, snap.metadata), settled: status.value.settled || (name === 'settings' && !snap.metadata.fromCache) };
     }, fail));
   }
   attachBackend(backend);

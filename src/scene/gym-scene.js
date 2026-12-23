@@ -1,4 +1,5 @@
 import { T, V, shade } from './kit.js';
+import { makeFolk } from './folk.js';
 import { HALF, SIZE, buildRoom, lightFor } from './room.js';
 import { PARTS, assist, buildLabels, buildStacks, buildStation, restPose } from './stations.js';
 import { buildShelf, buildTree, makeGoods } from './goods.js';
@@ -41,7 +42,7 @@ export function placeGuest({ g, sh }, info) {
   sh.position.set(x, 0.02, z);
 }
 
-export async function mountGym(canvas, first, { onTap = () => {}, reduced = false, still = false, now: clockNow } = {}) {
+export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () => {}, reduced = false, still = false, now: clockNow } = {}) {
   await Promise.all([document.fonts?.load('20px Tteok', `${first.name ?? ''}가슴등어깨하체둔근이두삼두복근유산소합격0123456789`)].map(p => p?.catch?.(() => {})));
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
   renderer.debug.checkShaderErrors = false;   // 셰이더를 하나씩 기다려 확인하지 않는다. 한꺼번에 뒤에서 준비한다
@@ -63,6 +64,8 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   const goods = new Map(), members = new Map(), extras = [];
   let ssuk = null, shelf = null, tree = null, sign = null;
   const live = { lamp: 0 };
+  const crew = makeFolk({ scene, cam, under: (x, y) => under(x, y), onTap: h => onTap(h), onMoved: (id, spot) => onMoved(id, spot), draw: () => draw(), wake: () => wake(), goHome: () => goHome(), gone: () => dead, reduced, still });
+  const TINT = { dawn: '#fff1e2', dusk: '#ffe9d6', night: '#ffe6cf' };
 
   function wear() { // 장면을 info에 맞춘다
     light = lightFor(info.hour); live.lamp = light.lamp;
@@ -76,7 +79,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     if (info.month === 12 && !tree) { tree = buildTree(); tree.group.position.set(-HALF + 0.86, 0, -HALF + 0.86); scene.add(tree.group); if (goods.has('plant')) goods.get('plant').group.position.set(4.0, 0, 1.62); }
     for (const id of info.members) if (!members.has(id)) { const g = makeMember(id); g.scale.setScalar(K); const sh = shade(1.25, 1.1, 0.26); scene.add(g, sh); members.set(id, { id, g, sh, seed: members.size * 1.7 + 0.6 }); }
     ssuk = updateSsuk(scene, ssuk, info.stage);
-    seat(); visit();
+    seat(); visit(); invite();
   }
 
   // 누가 어디에 있는지 정한다. 운동 전(before)에는 저마다 제 기구를 쓰고, 하는 중(mid)에는 쑥떡이만 운동하고 모두 둘러서서 응원한다.
@@ -149,7 +152,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   }
 
   function step(dt) {
-    t += dt; stay(dt);
+    t += dt; stay(dt); crew.mill(dt, t);
     for (const m of [...members.values(), ssuk]) { if (m.hop > 0) m.hop = Math.max(0, m.hop - dt * 2.4); pose(m, dt); blink(m.g, t, m.seed); }
     for (const m of [...members.values(), ssuk]) if (m.pop < 1) m.g.scale.setScalar(m === ssuk ? SSUK_K : K);
     stations.forEach((s, i) => { if (s.user) restPose(s.user.g); s.act(s.user?.g ?? null, t + i * 1.3, s.user === ssuk ? SSUK_K : K, !!s.helper); if (s.step) s.step.visible = false; if (s.bar && !s.user) s.bar.rotation.set(0, 0, 0); if (s.user?.hop > 0) s.user.g.position.y += Math.sin((1 - s.user.hop) * Math.PI) * 0.12; if (s.helper) { assist(s, s.helper.g, t + i * 1.3, turnToView); if (s.aid.cheer) handsUp(s.helper.g, s.helper.g.userData.half * 0.9 + 0.16, 0.06 + Math.sin(t * 10) * 0.05, Math.sin(t * 5) * 0.08); } });
@@ -175,7 +178,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
       const m = await import('./gorani.js');
       if (dead || guest) return;
       const g = m.makeGorani({ muscle: 0.4, tusk: 0.4, towel: true }), sh = shade(1.3, 1.1, 0.3); g.scale.setScalar(1.25); g.rotation.y = 0.62;
-      guest = { g, sh, hop: 0, blink: m.blink }; scene.add(g, sh); visit(); if (reduced || still) { stay(0.001); draw(); }
+      guest = { g, sh, hop: 0, blink: m.blink }; scene.add(g, sh); visit(); invite(); if (reduced || still) { stay(0.001); draw(); }
     } catch { /* 못 받으면 카드로만 알린다 */ } finally { calling = false; }
   }
   function stay(dt) {
@@ -184,6 +187,18 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     guest.hop = Math.max(0, guest.hop - dt * 2.4); g.position.y = 0 + (guest.hop ? Math.sin((1 - guest.hop) * Math.PI) * 0.34 : 0);
     u.torso.scale.set(1 - b * 0.012, 1 + b * 0.018, 1 - b * 0.012); u.arms.r.rotation.z = 2.45 + Math.sin(t * 9) * 0.22 * wave; u.arms.l.rotation.z = -0.34 - b * 0.06;
     guest.blink(g, t, 1.9);
+  }
+
+  // ── 놀러 온 라니 ── 기구, 쉬는 회원, 손님을 비켜서 빈 바닥에 선다.
+  function invite() {
+    if (!info.ranis?.length && !crew.folk.size) return;
+    const busy = stations.map(s => { const turned = Math.abs(s.place.ry) > 0.1, [w, d, z = 0] = s.place.mat; return [s.place.x + (turned ? z : 0), s.place.z + (turned ? 0 : z), (turned ? d : w) / 2 + 0.25, (turned ? w : d) / 2 + 0.25]; });
+    for (const g of goods.values()) if (g.hit && !g.hang && !g.center && !['rug', 'trophy', 'radio'].includes(g.id)) busy.push([g.group.position.x, g.group.position.z, Math.max(g.hit[0], g.hit[2]) / 2 + 0.35], ...(g.id === 'sauna' ? [[g.group.position.x + 0.7, g.group.position.z + 0.7, 1]] : []));
+    for (const m of [...members.values(), ssuk]) if (m.mode === 'roll') busy.push([1.62, 0.55, 1.15, 2.4]); else if (m.g.parent === scene && m.spot) busy.push([m.spot[0], m.spot[1], 0.95]);
+    if (ssuk.g.parent === scene) busy.push(ssuk.mode === 'steam' ? [ssuk.spot[0], ssuk.spot[1], 0.95] : [ssuk.spot[0], ssuk.spot[1]]);   // 쑥떡이 앞은 가리지 않는다
+    if (tree) busy.push([-HALF + 0.86, -HALF + 0.86, 1.1]);
+    if (guest?.g.visible) busy.push([guest.g.position.x, guest.g.position.z], [guest.g.position.x, guest.g.position.z, 0.95]);
+    crew.gather(info.ranis ?? [], info.spots, busy, TINT[light.name] ?? '#ffffff');
   }
 
   // ── 카메라 ──
@@ -219,6 +234,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
       m.g.updateWorldMatrix(true, false); const h = m.g.userData.h; pt.set(0, h / 2, 0).applyMatrix4(m.g.matrixWorld); const s = m.g.scale.x, r = 1.0 * s; pt.y -= r * 0.5;
       see(hitBox(pt, r, r, r), { kind: m === ssuk ? 'ssuk' : 'member', id: m.id, m, top: r, at: pt.clone() });
     }
+    const f = crew.near(nx, ny, half, vhalf, zoom); if (f && (!best || best.kind !== 'guest')) return { kind: 'rani', id: f.id, top: 1.35, m: f, at: V(f.at.x, 0, f.at.z) };
     if (best) return best;
     for (const g of goods.values()) { const [w, h, d] = g.hit, o = g.group.position; pt.set(o.x, g.center ? o.y - h / 2 : g.hang ? o.y - h : o.y, o.z); see(hitBox(pt, d, h, w), { kind: 'goods', id: g.id, top: h, at: pt.clone() }); }
     if (best) return best;
@@ -238,11 +254,24 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   }
   function goHome() { zoomTo = 1; lookTo.copy(HOMEV); homeAt = Infinity; }
 
+  function under(nx, ny) { p2.set(nx, ny); ray.setFromCamera(p2, cam); const { origin: o, direction: d } = ray.ray, k = -o.y / d.y; return V(o.x + d.x * k, 0, o.z + d.z * k); } // 손가락 밑의 바닥
   let down = null;
-  const onDown = e => { down = { x: e.clientX, y: e.clientY, yaw: yawTo, moved: false, id: e.pointerId }; };
-  const onMove = e => { if (!down || e.pointerId !== down.id) return; const dx = e.clientX - down.x; if (Math.abs(dx) > 8) { if (!down.moved) { down.moved = true; canvas.setPointerCapture?.(e.pointerId); } yawTo = Math.max(-0.6, Math.min(0.6, down.yaw - dx * 0.0052)); wake(); } };
-  const onUp = e => { if (!down) return; const d = down; down = null; if (d.moved) { yawTo = 0; return; } if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return; const r = canvas.getBoundingClientRect(); tap(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); };
-  const onCancel = () => { down = null; yawTo = 0; };
+  const spotOf = e => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
+  const onDown = e => { if (down?.held) return; const hit = crew.folk.size ? find(...spotOf(e)) : null; down = { x: e.clientX, y: e.clientY, yaw: yawTo, moved: false, id: e.pointerId, rani: hit?.kind === 'rani' ? hit.m : null, at: spotOf(e) }; };
+  // 라니를 집었을 때만 화면이 같이 밀리지 않게 한다. 다른 곳에서는 위아래로 그대로 넘어간다.
+  const onTouch = e => { if (down?.rani && e.cancelable) e.preventDefault(); };
+  const onMove = e => {
+    if (!down || e.pointerId !== down.id) return;
+    const dx = e.clientX - down.x;
+    if (down.rani) {
+      if (!down.held) { if (Math.hypot(dx, e.clientY - down.y) < 7) return; if (crew.folk.get(down.rani.id) !== down.rani) { down = null; return; } down.held = true; canvas.setPointerCapture?.(e.pointerId); aim(); crew.lift(down.rani, ...down.at); }
+      const [nx, ny] = spotOf(e); Object.assign(down.rani.held, { nx, ny }); wake(); return;
+    }
+    if (Math.abs(dx) > 8) { if (!down.moved) { down.moved = true; canvas.setPointerCapture?.(e.pointerId); } yawTo = Math.max(-0.6, Math.min(0.6, down.yaw - dx * 0.0052)); wake(); }
+  };
+  const onUp = e => { if (!down || e.pointerId !== down.id) return; const d = down; down = null; if (d.held) { crew.mill(0, t); crew.letGo(d.rani); return; } if (d.moved) { yawTo = 0; return; } if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12) return; tap(...spotOf(e)); };
+  const onCancel = () => { const d = down; down = null; yawTo = 0; if (d?.held) crew.letGo(d.rani, true); };
+  canvas.addEventListener('touchstart', onTouch, { passive: false });
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onCancel);
 
   // ── 돌리기. 안 보이면 멈추고, 가만히 있을 때는 초당 30장만 그린다. ──
@@ -253,7 +282,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   function frame(ms) {
     raf = requestAnimationFrame(frame);
     if (!seen || document.hidden) { lastT = 0; return; }
-    if (lastT && ms - lastT < (ms < fast ? 12 : 31)) return;
+    if (lastT && ms - lastT < (ms < fast || crew.moving() ? 12 : 31)) return;
     const dt = lastT ? Math.min(0.06, (ms - lastT) / 1000) : 0.016; lastT = ms;
     if (ms > homeAt) { goHome(); wake(); }
     const k = 1 - Math.exp(-dt * 7); zoom += (zoomTo - zoom) * k; look.lerp(lookTo, k); yaw += (yawTo - yaw) * k;
@@ -279,10 +308,10 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     // 지금 모습을 바탕색 위에 찍은 사진. 다음에 앱을 열 때 3D가 준비되기 전에 먼저 보여 준다.
     photo(back) { draw(); const c = document.createElement('canvas'), k = Math.min(1, 900 / canvas.width); c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k); const g = c.getContext('2d'); g.fillStyle = back; g.fillRect(0, 0, c.width, c.height); g.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', 0.85); },
     // 그림을 점검하거나 찍을 때 쓰는 손잡이
-    bare() { for (const m of [...members.values(), ssuk]) m.g.visible = m.sh.visible = false; draw(); }, seek(s) { step(s); draw(); }, look(part, z = 2.6) { const s = byPart.get(part); look.set(s.place.x, 0.95, s.place.z); lookTo.copy(look); zoom = zoomTo = z; draw(); }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length }), programs: () => renderer.info.programs.map(p => [p.name, p.usedTimes, p.cacheKey]),
+    ranis: () => crew.spots(), bare() { for (const m of [...members.values(), ssuk]) m.g.visible = m.sh.visible = false; draw(); }, seek(s) { step(s); draw(); }, look(part, z = 2.6) { const s = byPart.get(part); look.set(s.place.x, 0.95, s.place.z); lookTo.copy(look); zoom = zoomTo = z; draw(); }, tap, settle() { zoom = zoomTo; look.copy(lookTo); yaw = yawTo; draw(); }, turn(y) { yaw = yawTo = y; draw(); }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, programs: renderer.info.programs.length }), programs: () => renderer.info.programs.map(p => [p.name, p.usedTimes, p.cacheKey]),
     stop() {
       dead = true; cancelAnimationFrame(raf); watch.disconnect(); size.disconnect();
-      canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onCancel);
+      canvas.removeEventListener('touchstart', onTouch); canvas.removeEventListener('pointerdown', onDown); canvas.removeEventListener('pointermove', onMove); canvas.removeEventListener('pointerup', onUp); canvas.removeEventListener('pointercancel', onCancel);
       scene.traverse(o => { o.geometry?.dispose?.(); for (const m of [o.material].flat()) { m?.map?.dispose?.(); m?.dispose?.(); } });
       renderer.dispose();
     },

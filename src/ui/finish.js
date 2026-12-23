@@ -13,6 +13,8 @@ import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
 import { dayMuscles, dayStats, hasWorkout, isDone, isTimedSet, matchesMode } from '../lib/workout.js';
 import * as A from './actions.js';
 import { NextGift } from './gym-tab.js';
+import { goDraw } from './pair.js';
+import { CARDIO_MIN, PAY, WORK_SETS, careOf, payOf } from '../lib/gacha.js';
 import { Icon } from './icons.js';
 import { gymShort } from './log.js';
 import { GoalRows, PartBars } from './part-bars.js';
@@ -61,6 +63,7 @@ export function SummarySheet({ n = 1 }) {
     <ol class="slab">${done.map((it, i) => html`<${Layer} key=${it.k} it=${it} i=${done.length - i} day=${day} risen=${!!rec[it.k]} open=${open === it.k} onTap=${() => setOpen(open === it.k ? null : it.k)} />`)}</ol>
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 보낼 때와 집계할 때는 빠져요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) if (runOf(it) === one.n) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); tidyRuns(d); })}>남은 세트 지우기</button></p>`}
     ${gifts.map(g => html`<div class="gift-new" key=${g.id ?? g.name}>${g.kind === 'member' ? html`<${Sticker} name=${`member-${g.id}`} size=${72} />` : html`<${Icon} name="star" size=${26} />`}<p>${g.kind === 'member' ? html`<b>${g.name}</b> 회원이 새로 등록했어요` : g.kind === 'goods' ? html`<b>${g.name}</b>, 체육관에 새로 들어왔어요` : html`쑥떡이가 <b>${g.name}</b> 단계가 됐어요`}</p><button class="btn small" onClick=${() => { closeAll(); tab.value = 'gym'; }}>구경 가기</button></div>`)}
+    <${Earned} day=${whole} />
     <${Totals} s=${s} before=${before} gap=${setGap(day)} />
     <${ThisWeek} dayKey=${key} items=${day.items} parts=${parts} isToday=${isToday} />
     ${lifted && html`<${Where} day=${day} n=${one.n} />`}
@@ -70,6 +73,14 @@ export function SummarySheet({ n = 1 }) {
     ${text && html`<pre class="export" tabindex="0">${exportText(whole, catalog.value, one.n)}</pre>`}
     ${isToday && html`<${NextGift} p=${progress.value} />`}
   <//>`;
+}
+
+// ── 이날 기록으로 받은 뽑기권 ──
+function Earned({ day }) {
+  if (day.date !== today.value) return null;
+  const c = careOf(day), n = payOf(c);
+  const more = [!c.workout && `준비세트 빼고 ${Math.max(1, WORK_SETS - c.sets)}세트 더 하면 ${PAY.workout}장`, !c.cardio && `유산소 ${CARDIO_MIN}분이면 1장`].filter(Boolean).join(', ');
+  return html`<button class="rani-row earned" onClick=${() => { closeAll(); goDraw(); }}><${Icon} name="ticket" size=${28} /><span><b>${n ? `오늘 뽑기권 ${n}장 받았어요` : '오늘 받은 뽑기권은 아직 없어요'}</b><small>${more || '오늘 받을 수 있는 건 다 받았어요'}</small></span><${Icon} name="right" size=${20} /></button>`;
 }
 
 // ── 오늘 쌓은 떡: 한 종목이 한 층. 기록 화면도 같이 쓴다 ──

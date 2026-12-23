@@ -66,6 +66,8 @@ export function openBoard({ fb, db, uid }, now = () => Date.now()) {
       }, e => { headLive = false; error(e); shut(); });
       return () => { dead = true; shut(); stopHead(); };
     },
+    // 한 주 목표만 바꾼다. 규칙이 다른 칸은 못 바꾸게 막는다.
+    setGoal: (code, { members, names, since }, goal) => soon(fb.setDoc(board(code), { members, names, since, goal })),
     put: (code, n) => fb.setDoc(news(code, newsId(n)), n),
     del: (code, id) => fb.deleteDoc(news(code, id)),
     // 끊기 전에 서버의 전체 목록을 다시 읽는다. 중간에 실패하면 게시판을 남겨 다시 시도할 수 있게 한다.

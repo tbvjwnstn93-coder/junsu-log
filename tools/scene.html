@@ -1,14 +1,14 @@
-<!doctype html><meta charset="utf-8"><title>체육관 점검</title>
-<style>@font-face{font-family:'Tteok';src:url(../assets/fonts/tteok.woff2)}html,body{margin:0;background:#e7efdc}canvas{display:block;width:100vw;height:100vh}</style>
+<!doctype html><meta charset="utf-8"><base href="/"><title>체육관 점검</title>
+<style>@font-face{font-family:'Tteok';src:url(/assets/fonts/tteok.woff2)}html,body{margin:0;background:#e7efdc}canvas{display:block;width:100vw;height:100vh}</style>
 <canvas id="c"></canvas>
 <script type="module">
 // 체육관 장면만 따로 보는 화면. ?n=운동일수&mode=before|mid|after&part=부위&hour=시각&month=월
-import { mountGym } from '../src/scene/gym-scene.js';
-import { STAGES, MEMBERS, GOODS } from '../src/lib/gym.js';
+import { mountGym } from '/src/scene/gym-scene.js';
+import { STAGES, MEMBERS, GOODS } from '/src/lib/gym.js';
 const q = new URLSearchParams(location.search), n = Number(q.get('n') ?? 169), hour = Number(q.get('hour') ?? 14);
-const info = { stage: STAGES.findLast(s => n >= s.at), members: MEMBERS.filter(m => n >= m.at).map(m => m.id), goods: GOODS.filter(g => n >= g.at).map(g => g.id), sets: q.get('sets') === 'none' ? {} : { 가슴: 13, 등: 20, 어깨: 4, 하체: 22, 둔근: 3, 이두: 6 }, part: q.get('part'), mode: q.get('mode') ?? (q.has('part') ? 'mid' : 'before'), workouts: n, risen: 214, name: q.get('name') ?? '말랑짐', hour, month: Number(q.get('month') ?? 12) };
+const info = { stage: STAGES.findLast(s => n >= s.at), members: MEMBERS.filter(m => n >= m.at).map(m => m.id), goods: GOODS.filter(g => n >= g.at).map(g => g.id), sets: q.get('sets') === 'none' ? {} : { 가슴: 13, 등: 20, 어깨: 4, 하체: 22, 둔근: 3, 이두: 6 }, part: q.get('part'), mode: q.get('mode') ?? (q.has('part') ? 'mid' : 'before'), workouts: n, risen: 214, name: q.get('name') ?? '말랑짐', hour, month: Number(q.get('month') ?? 12), ranis: q.get('ranis')?.split(',') ?? [], spots: {}, guest: q.has('guest') };
 const d = new Date(); d.setHours(hour, 24);
-window.scene = await mountGym(document.getElementById('c'), info, { still: q.has('still'), now: d.getTime(), onTap: h => { window.hit = h; } });
+window.scene = await mountGym(document.getElementById('c'), info, { still: q.has('still'), now: d.getTime(), onTap: h => { window.hit = h; }, onMoved: (...m) => { window.moved = m; } });
 if (q.has('bare')) scene.bare();   // 떡 없이 빈 체육관(assets/gym-first.webp를 찍을 때)
 window.info = info; window.ready = true;
 </script>
