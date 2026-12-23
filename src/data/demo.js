@@ -1,7 +1,7 @@
 import { DEFAULTS } from '../lib/defaults.js';
 import { addDays, dowIndex, todayKey } from '../lib/dates.js';
 import { kv } from './kv.js';
-import { applyMany, attachBackend, attachCache, resetStore, restore, status } from './store.js';
+import { applyMany, attachBackend, attachCache, catalog, days, routines, saved, resetStore, restore, status } from './store.js';
 
 // 로그인 없이 둘러보기. 지어낸 기록으로 채우고, 이 기기 안에만 저장한다.
 const PLAN = {
@@ -24,9 +24,23 @@ export function sampleDays(until, weeks = 10) {
 
 export async function startDemo({ empty = false } = {}) {
   resetStore();
-  const old = await kv.get('state:demo').catch(() => undefined);
-  attachCache({ save: s => kv.set('state:demo', s) });
+  let readError;
+  const old = await kv.get('state:demo').catch(e => { readError = e; });
   if (old) restore(old);
+  // 업데이트와 탭 종료 때도 flush가 불린다. 편집하지 않은 탭의 옛 화면을 다시 쓰지 않는다.
+  // 데모에는 서버 전송이 없으므로 실제로 바뀐 기록과 설정만 저장한다.
+  let last = { days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, pending;
+  attachCache({ save(s) {
+    if (readError) throw readError;
+    const next = { days: s.days, catalog: s.catalog, routines: s.routines, settings: s.settings };
+    if (last && Object.keys(next).every(k => next[k] === last[k])) return pending;
+    last = next;
+    pending = kv.set('state:demo', next).catch(e => {
+      if (last === next) last = null;
+      throw e;
+    });
+    return pending;
+  } });
   attachBackend({ saveDay: async () => {}, saveMeta: async () => {}, saveMany: async () => {} });
   if (!old && !empty) {
     const names = new Set(Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`));
