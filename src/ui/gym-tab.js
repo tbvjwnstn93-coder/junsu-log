@@ -75,7 +75,11 @@ function Scene({ p }) {
       setTimeout(() => { if (!gone) setPhoto(null); }, 500);           // 3D가 다 떠오를 때까지 사진을 뒤에 깔아 둔다
       if (stage.greeted) return;
       stage.greeted = true;
-      timer = setTimeout(() => { if (!gone) { setBubble(b => b ?? { ...api.head(), name: '쑥떡이', text: greeting(), id: Date.now() }); timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600); } }, 900);
+      timer = setTimeout(() => {
+        if (gone) return;
+        if (latest.current.info.mode !== 'mid') setBubble(b => b ?? { ...api.head(), name: '쑥떡이', text: greeting(), id: Date.now() });   // 운동하는 중에는 응원 팻말을 가리지 않는다
+        timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600);
+      }, 900);
     }).catch(() => { if (!gone) setState('flat'); });
     const hide = () => { if (document.hidden && stage.api) takePhoto(); };
     document.addEventListener('visibilitychange', hide);
@@ -92,8 +96,7 @@ function Scene({ p }) {
 
 // 앱을 열면 쑥떡이가 먼저 한마디 한다.
 function greeting() {
-  const key = today.value, day = days.value[key], n = openRun(day, key, key, minute.value), s = dayStats(day);
-  if (sessions(day).find(x => x.n === n)?.items.length) return '왔어요? 이어서 가요.';
+  const key = today.value, s = dayStats(days.value[key]);
   if (s.exercises) return `오늘 ${statWords(s)}. 잘 쪄졌어요!`;
   const last = Object.entries(lastTrained(days.value, catalog.value, key)).filter(([m, v]) => m !== '유산소' && v.ago < 40).sort((a, b) => b[1].ago - a[1].ago)[0];
   return last?.[1].ago >= 3 ? `${last[0]}, ${last[1].ago}일째 쉬었어요.\n오늘 어때요?` : '오늘은 어디를 빚을까요?';
