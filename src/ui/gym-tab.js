@@ -2,12 +2,13 @@ import { html, signal, useEffect, useMemo, useRef, useState } from '../../vendor
 import { catalog, days, progress, saveSettings, settings } from '../data/store.js';
 import { addDays, shortDate } from '../lib/dates.js';
 import { goalProgress, lastTrained, weeklySets } from '../lib/weekly.js';
-import { MUSCLES, muscleOfSub, toneOf } from '../lib/muscles.js';
+import { muscleOfSub, toneOf } from '../lib/muscles.js';
 import { GOODS, GYM_NAMES, MEMBERS, NAME_MAX, STAGES, riceSacks } from '../lib/gym.js';
 import { dayMuscles, isDone } from '../lib/workout.js';
 import { closeSheet, openSheet, say, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
+import { PartBars } from './part-bars.js';
 
 const week = signal(0);            // 0은 이번 주, -1은 지난주
 
@@ -123,8 +124,9 @@ function Week() {
       ${g.state !== 'under' ? html`<em>${g.state === 'in' ? '목표를 채웠어요' : '목표보다 많아요. 회복도 챙겨요'}</em>` : week.value === 0 ? html`<em>${g.min - g.n}세트 더</em>` : ''}
     </li>`)}</ul>
     <button class="link" onClick=${() => openSheet('goals')}>목표 바꾸기</button>
-    <h3>부위별 세트</h3>
-    <ul class="parts">${MUSCLES.filter(m => m.id !== '유산소' && (now.main[m.id] || before.main[m.id] || ago[m.id])).map(m => { const n = now.main[m.id] ?? 0, b = before.main[m.id] ?? 0, top = Math.max(24, ...Object.values(now.main), ...Object.values(before.main)); return html`<li data-tone=${m.tone}><b>${m.id}</b><i><u style=${`width:${(n / top) * 100}%`}></u>${b > 0 && html`<s style=${`left:${(b / top) * 100}%`}></s>`}</i><strong>${n}</strong><small>${b ? `지난주 ${b}` : ago[m.id] ? `${ago[m.id].ago}일 전` : ''}</small></li>`; })}</ul>
+    <div class="bars-head"><h3>부위별 세트</h3><p><i class="key"></i>${title}<i class="key was"></i>${week.value === 0 ? '지난주' : '그 전 주'}</p></div>
+    <${PartBars} main=${now.main} before=${before.main} show=${m => !!ago[m]} none=${week.value === 0 ? '이번 주는 아직이에요' : '안 했어요'}
+      note=${m => (before.main[m] ? `${week.value === 0 ? '지난주' : '전주'} ${before.main[m]}` : ago[m] ? `${ago[m].ago}일 전` : '')} />
   </section>`;
 }
 

@@ -14,6 +14,7 @@ import { Icon } from './icons.js';
 import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js';
 import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
+import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { SignSheet } from './gym-tab.js';
 
@@ -155,20 +156,21 @@ function JumpSheet() {
   <//>`;
 }
 
-// 하루 = 떡 한 덩이. 그날 한 부위가 세트 수만큼 층으로 쌓인다.
-export function MonthGrid({ y, m, picked, onPick }) {
+// 하루 = 떡 한 덩이. 그날 한 부위가 세트 수만큼 층으로 쌓이고, 층마다 부위 이름이 적힌다.
+// week = { picked, onPick }을 주면 줄 끝에 그 주의 세트 수가 버튼으로 나온다. focus를 주면 그 부위를 한 날만 또렷하다.
+export function MonthGrid({ y, m, picked, onPick, week, focus }) {
   const start = settings.value.weekStart, weeks = monthWeeks(y, m, start);
-  return html`<div class="month" role="grid" aria-label=${`${y}년 ${m}월`}>
-    <div class="dow" role="row">${Array.from({ length: 7 }, (_, i) => '일월화수목금토'[(i + start) % 7]).map(d => html`<span role="columnheader">${d}</span>`)}</div>
-    ${weeks.map(w => html`<div class="week" role="row">${w.map(({ key, inMonth }) => {
-      const parts = dayMuscles(days.value[key], catalog.value), cardio = !parts.length && hasWorkout(days.value[key]);
-      const risen = records.value[key];
-      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future')} aria-label=${`${longDate(key)}${parts.length ? `, ${parts.map(p => `${p.m} ${p.sets}세트`).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
+  return html`<div class=${cx('month', week && 'with-week')} role="grid" aria-label=${`${y}년 ${m}월`}>
+    <div class="dow" role="row">${Array.from({ length: 7 }, (_, i) => '일월화수목금토'[(i + start) % 7]).map(d => html`<span role="columnheader">${d}</span>`)}${week && html`<span role="columnheader">주 합계</span>`}</div>
+    ${weeks.map(w => { const from = w[0].key, sum = week && weeklySets(days.value, catalog.value, from, start); return html`<div class=${cx('week', week && week.picked === from && 'picked', from > today.value && 'later')} role="row">${w.map(({ key, inMonth }) => {
+      const all = dayMuscles(days.value[key], catalog.value), cardio = !all.length && hasWorkout(days.value[key]);
+      const parts = cardio ? [{ m: '유산소', sets: 1 }] : all.slice(0, 3), risen = records.value[key];
+      return html`<button role="gridcell" class=${cx('day', !inMonth && 'out', key === today.value && 'today', key === picked && 'picked', key > today.value && 'future', focus && !all.some(p => p.m === focus) && 'dim')} aria-label=${`${longDate(key)}${all.length ? `, ${all.map(p => `${p.m} ${p.sets}세트`).join(', ')}` : ''}`} onClick=${() => onPick(key)}>
         <span>${dayOf(key)}</span>
-        ${parts.length || cardio ? html`<i class="cake">${(cardio ? [{ m: '유산소', sets: 1 }] : parts.slice(0, 4)).map(p => html`<u data-tone=${toneOf(p.m)} style=${`flex:${p.sets}`}></u>`)}</i>` : html`<i class="crumb"></i>`}
+        ${parts.length ? html`<i class="cake">${parts.map(p => html`<u data-tone=${toneOf(p.m)} class=${cx(focus && p.m !== focus && 'faint')} style=${`flex-grow:${p.sets}`}>${p.m}</u>`)}</i>` : html`<i class="crumb"></i>`}
         ${risen && html`<b class="rise-dot"></b>`}
       </button>`;
-    })}</div>`)}
+    })}${week && (sum.total ? html`<button class="week-btn" aria-pressed=${week.picked === from} aria-label=${`${shortDate(sum.from)}부터 한 주, ${sum.total}세트. 부위별로 보기`} onClick=${() => week.onPick(from)}><b>${sum.total}</b><small>세트</small></button>` : html`<span class="week-btn none"></span>`)}</div>`; })}
   </div>`;
 }
 

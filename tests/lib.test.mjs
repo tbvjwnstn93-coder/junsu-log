@@ -227,3 +227,14 @@ test('± 버튼: 파운드 눈금을 kg으로 적은 무게는 파운드 눈금�
   assert.equal(stepWeight(80, 1, 5, 'lb'), 85);
   assert.equal(stepWeight(18.75, 1, 1.25), 20);
 });
+
+test('한 주에 어느 요일에 했는지, 한 달에 며칠마다 했는지', async () => {
+  const { partDays, weekDows } = await import('../src/lib/weekly.js');
+  const catalog = { a: { id: 'a', m: '가슴' }, b: { id: 'b', m: '삼두' } }, set = { w: 10, r: 10, ok: 1 };
+  const day = (date, ...ex) => ({ date, items: ex.map(e => ({ k: e, ex: e, sets: [set] })) });
+  const days = { '2026-12-01': day('2026-12-01', 'a', 'b'), '2026-12-08': day('2026-12-08', 'a'), '2026-12-12': day('2026-12-12', 'a'), '2026-12-13': { date: '2026-12-13', items: [{ k: 'b', ex: 'b', sets: [{ ...set, t: 'warmup' }, { ...set, ok: 0 }] }] } };
+  assert.deepEqual(partDays(days, catalog, '가슴', '2026-12-01', '2026-12-31'), { dates: ['2026-12-01', '2026-12-08', '2026-12-12'], every: 5.5 });
+  assert.deepEqual(partDays(days, catalog, '삼두', '2026-12-01', '2026-12-31'), { dates: ['2026-12-01'], every: null }); // 준비세트와 안 한 세트는 세지 않는다
+  assert.deepEqual(weekDows(days, catalog, '2026-12-06'), { 가슴: ['화', '토'] });
+  assert.deepEqual(weekDows(days, catalog, '2026-12-13'), {});
+});
