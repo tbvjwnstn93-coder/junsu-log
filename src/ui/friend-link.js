@@ -71,12 +71,6 @@ function cut(s) {
 }
 function heard(s, b) {
   if (!current(s)) return;
-  const l = link.value;
-  if (b === null && l.on) {
-    cut(s);
-    say(s.leaving ? '연결을 끊었어요' : '친구와 이어진 것이 끊겼어요');
-    return;
-  }
   if (b?.error === 'permission-denied' || (b?.members && !b.members.includes(s.me))) {
     s.board.value = undefined; s.login.value = true; s.api = null;
     return;
@@ -85,20 +79,36 @@ function heard(s, b) {
     s.board.value = { ...s.board.value, error: b.error, live: false };
     return;
   }
-  if (b?.members && !l.on && b.live) {
+  // 초대 중에는 게시판이 없는 게 정상이다. 뒤늦게 수락 설정이 와도 삭제로 보지 않는다.
+  s.board.value = b === null && !link.value.on ? undefined : b;
+  if (b?.members && b.live) cache(s, b);
+  reconcile(s, s.board.value);
+}
+
+function reconcile(s, b) {
+  // 다른 기기에서 이미 새 번호로 바꿨을 수 있다. 옛 게시판이 먼저 응답해도
+  // 내 설정이 확인된 뒤 같은 번호에 대해서만 삭제와 수락을 저장한다.
+  if (!s.api || status.value.friendReady === false) return;
+  if (b === null && link.value.on) {
+    cut(s);
+    say(s.leaving ? '연결을 끊었어요' : '친구와 이어진 것이 끊겼어요');
+    return;
+  }
+  if (!b?.live || !b.members.includes(s.me)) return;
+  if (!link.value.on) {
     saveSettings({ friend: { code: s.code, on: 1 } });
     s.api.cancel(s.code).catch(() => {});
     say(`${josa(readBoard(b, s.me, today.value).name, '과', '와')} 이어졌어요`);
+    return;
   }
-  s.board.value = b;
-  if (b?.members && b.live) cache(s, b);
+  return true;
 }
 
 // 운동과 종목, 연결 설정을 모두 확인할 때까지 부분 캐시를 게시판에 적용하지 않는다.
 export function sync(now = Date.now()) {
   const s = session.value, b = board.value, st = status.value, uid = s.me;
-  if (!current(s) || !link.value?.on || !b?.live || !s.api || s.leaving || !b.members.includes(uid)) return;
-  if (!st.ready || !st.online || st.friendReady === false || st.error || st.queued || st.unsynced || st.writeError) return;
+  if (!current(s) || !s.code || s.leaving || !reconcile(s, b)) return;
+  if (!st.ready || !st.online || st.error || st.queued || st.unsynced || st.writeError) return;
   const args = { have: b.news, uid, since: b.since, today: today.value };
   const want = wantedNews({ ...args, days: days.value, catalog: catalog.value, overItems: (day, date, posted) => W.overItems(day, date, posted, now) });
   const { put, del } = newsDiff({ ...args, want });
@@ -123,34 +133,38 @@ export async function cheer() {
   } catch { if (current(s)) say('전송을 확인하지 못했어요. 잠시 뒤에 다시 확인해 주세요.'); }
   finally { s.sending = false; }
 }
+// 번호가 같아도 기다리던 초대가 연결로 바뀌면 다른 요청의 결과를 버린다.
+function checkUnlinked(s) {
+  check(s);
+  if (link.value?.on || s.board.value?.live) throw fail('changed');
+}
 export async function invite(name) {
   const s = session.value, a = await open(s);
-  check(s);
+  checkUnlinked(s);
   const { code, until } = await a.invite(name);
-  check(s);
+  checkUnlinked(s);
   saveSettings({ friend: { code, until } });
 }
 export async function cancel() {
   const s = session.value;
   if (!s.code || link.value.on) return;
   const a = await open(s);
-  check(s);
-  if (link.value.on) return;
+  checkUnlinked(s);
   await a.cancel(s.code);
-  if (current(s) && !link.value.on) cut(s);
+  if (current(s) && !link.value.on && !s.board.value?.live) cut(s);
 }
 export async function peek(code) {
   const s = session.value, a = await open(s);
-  check(s);
+  checkUnlinked(s);
   const host = await a.peek(code);
-  check(s);
+  checkUnlinked(s);
   return host;
 }
 export async function accept(code, host, name) {
   const s = session.value, a = await open(s);
-  check(s);
+  checkUnlinked(s);
   await a.accept(code, host, name, today.value);
-  check(s);
+  checkUnlinked(s);
   saveSettings({ friend: { code, on: 1 } });
 }
 export async function leave() {

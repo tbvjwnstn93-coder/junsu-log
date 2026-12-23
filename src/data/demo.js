@@ -1,7 +1,7 @@
 import { DEFAULTS } from '../lib/defaults.js';
 import { addDays, dowIndex, todayKey } from '../lib/dates.js';
 import { kv } from './kv.js';
-import { applyMany, attachBackend, attachCache, days, resetStore, restore, status } from './store.js';
+import { applyMany, attachBackend, attachCache, resetStore, restore, status } from './store.js';
 
 // 로그인 없이 둘러보기. 지어낸 기록으로 채우고, 이 기기 안에만 저장한다.
 const PLAN = {
@@ -26,12 +26,21 @@ export async function startDemo({ empty = false } = {}) {
   resetStore();
   const old = await kv.get('state:demo').catch(() => undefined);
   attachCache({ save: s => kv.set('state:demo', s) });
+  if (old) restore(old);
   attachBackend({ saveDay: async () => {}, saveMeta: async () => {}, saveMany: async () => {} });
-  if (old && Object.keys(old.days ?? {}).length) restore(old);
-  if (!empty && !Object.keys(days.value).length) {
+  if (!old && !empty) {
     const names = new Set(Object.values(PLAN).flat().map(x => `d_${x[0].replace(/\s+/g, '')}`));
     applyMany({ days: sampleDays(todayKey()), catalog: Object.fromEntries(DEFAULTS.filter(e => names.has(e.id)).map(({ base, ...e }) => [e.id, { ...e, gyms: ['demo1'], step: e.type === 'dumbbell' ? 2 : 5 }])), settings: { gyms: [{ id: 'demo1', name: '동네 헬스장' }] } });
   }
   status.value = { ...status.value, ready: true };
 }
-export const endDemo = async () => { await kv.del('state:demo'); resetStore(); };
+export async function endDemo(href = location.href, nav = history) {
+  // boot가 주소의 demo 옵션을 보고 곧바로 다시 들어가지 않게 한다.
+  const url = new URL(href);
+  if (url.searchParams.has('demo')) {
+    url.searchParams.delete('demo');
+    nav.replaceState(nav.state, '', url.href);
+  }
+  await kv.del('state:demo');
+  resetStore();
+}

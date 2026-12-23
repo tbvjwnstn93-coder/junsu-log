@@ -162,6 +162,7 @@ test('새 백업에는 초대 번호를 넣지 않고 예전 백업으로 덮어
 test('초대는 서버가 확인한 뒤에 수락으로 전환하고, 같은 연결은 설정 변경 후에도 응원을 한 번만 보낸다', async t => {
   const { watch, calls, fb } = setup(t, { code, until: Date.now() + 3600e3 });
   const emit = await watch();
+  S.status.value = { ready: true, online: true, friendReady: true };
   emit(news({}, { fromCache: true }));
   assert.equal(F.link.value.on, undefined);
   assert.deepEqual(calls, []);
@@ -198,4 +199,90 @@ test('데모에서는 로그인이나 게시판을 열지 않고, 실시간 연�
   await F.cheer();
   assert.equal(F.view.value, null);
   assert.deepEqual(calls, []);
+});
+
+test('기기에 남은 옛 게시판의 삭제가 서버의 새 연결을 덮어쓰지 않는다', async t => {
+  const { watch, listeners } = setup(t);
+  await watch();
+  listeners.get('boards/' + code).send(doc(null));
+  F.sync();
+  assert.deepEqual(F.link.value, linked);
+  assert.equal(S.status.value.unsynced, 0);
+  const next = { code: other, on: 1 };
+  S.receiveMeta('settings', { friend: next });
+  S.status.value = { ready: true, online: true, friendReady: true };
+  F.sync();
+  assert.deepEqual(F.link.value, next);
+  assert.equal(toast.value, null);
+});
+
+test('같은 번호의 삭제는 내 설정 확인 후 게시판 알림이 다시 오지 않아도 반영한다', async t => {
+  const { watch, listeners } = setup(t);
+  const emit = await watch();
+  emit(news());
+  listeners.get('boards/' + code).send(doc(null));
+  assert.equal(F.view.value, null);
+  assert.equal(S.status.value.unsynced, 0);
+  S.receiveMeta('settings', { friend: linked });
+  S.status.value = { ready: true, online: true, friendReady: true };
+  F.sync();
+  assert.equal(F.link.value, null);
+  assert.equal(S.status.value.unsynced, 1);
+});
+
+test('옛 초대가 수락돼도 내 설정을 확인하기 전에는 연결을 저장하거나 번호를 지우지 않는다', async t => {
+  const { watch, calls } = setup(t, { code, until: Date.now() + 60000 });
+  const emit = await watch();
+  emit(news());
+  F.sync();
+  assert.deepEqual(calls, []);
+  assert.equal(F.link.value.on, undefined);
+  S.receiveMeta('settings', { friend: null });
+  S.status.value = { ready: true, online: true, friendReady: true };
+  F.sync();
+  assert.deepEqual(calls, []);
+  assert.equal(F.link.value, null);
+});
+
+test('아직 수락 전이라 비어 있던 게시판으로 다른 기기의 수락을 취소하지 않는다', async t => {
+  const { listeners, calls } = setup(t, { code, until: Date.now() + 60000 });
+  t.after(F.watchLink());
+  await tick();
+  const send = listeners.get('boards/' + code).send;
+  send(doc(null));
+  S.receiveMeta('settings', { friend: linked });
+  S.status.value = { ready: true, online: true, friendReady: true };
+  F.sync();
+  assert.deepEqual(F.link.value, linked);
+  send(doc(head));
+  listeners.get('boards/' + code + '/news').send(news());
+  assert.equal(F.view.value.name, '친구');
+  assert.deepEqual(calls, []);
+});
+
+test('수락 확인이 먼저 와도 같은 초대의 설정이 확인되면 한 번만 연결한다', async t => {
+  const { watch, calls } = setup(t, { code, until: Date.now() + 60000 });
+  const emit = await watch();
+  emit(news()); F.sync();
+  assert.equal(F.link.value.on, undefined);
+  S.status.value = { ready: true, online: true, friendReady: true };
+  F.sync(); F.sync();
+  assert.deepEqual(F.link.value, linked);
+  assert.deepEqual(calls, [['del', 'invites/' + code]]);
+});
+
+test('기존 초대가 연결로 바뀌면 늦게 끝난 새 초대나 다른 번호 수락으로 덮지 않는다', async t => {
+  const { fb } = setup(t, { code, until: 1 });
+  for (const run of [() => F.invite('떡'), () => F.accept(other, { by: 'peer', name: '친구' }, '떡')]) {
+    S.receiveMeta('settings', { friend: { code, until: 1 } });
+    const pending = Promise.withResolvers();
+    fb.setDoc = () => pending.promise;
+    const task = run();
+    await tick();
+    S.receiveMeta('settings', { friend: linked });
+    pending.resolve();
+    await assert.rejects(task, { code: 'changed' });
+    assert.deepEqual(F.link.value, linked);
+    assert.equal(S.status.value.unsynced, 0);
+  }
 });
