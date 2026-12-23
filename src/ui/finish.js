@@ -1,3 +1,4 @@
+import { TripNudge } from './trip.js';
 import { html, useMemo, useState } from '../../vendor/preact.js';
 import { catalog, days, history, progress, records, settings, updateDay } from '../data/store.js';
 import { addDays, durationText, longDate, shortDate, shortDateDow } from '../lib/dates.js';
@@ -64,6 +65,7 @@ export function SummarySheet({ n = 1 }) {
     ${undone > 0 && html`<p class="note-box">아직 안 한 세트가 ${undone}개 남아 있어요. 보낼 때와 집계할 때는 빠져요. <button class="link" onClick=${() => updateDay(key, d => { for (const it of d.items) if (runOf(it) === one.n) it.sets = it.sets.filter(isDone); d.items = d.items.filter(it => it.sets.length); tidyRuns(d); })}>남은 세트 지우기</button></p>`}
     ${gifts.map(g => html`<div class="gift-new" key=${g.id ?? g.name}>${g.kind === 'member' ? html`<${Sticker} name=${`member-${g.id}`} size=${72} />` : html`<${Icon} name="star" size=${26} />`}<p>${g.kind === 'member' ? html`<b>${g.name}</b> 회원이 새로 등록했어요` : g.kind === 'goods' ? html`<b>${g.name}</b>, 체육관에 새로 들어왔어요` : html`쑥떡이가 <b>${g.name}</b> 단계가 됐어요`}</p><button class="btn small" onClick=${() => { closeAll(); tab.value = 'gym'; }}>구경 가기</button></div>`)}
     <${Earned} day=${whole} />
+    ${isToday && html`<${TripNudge} />`}
     <${Totals} s=${s} before=${before} gap=${setGap(day)} />
     <${ThisWeek} dayKey=${key} items=${day.items} parts=${parts} isToday=${isToday} />
     ${lifted && html`<${Where} day=${day} n=${one.n} />`}

@@ -1,3 +1,4 @@
+import { TripScreen } from './trip.js';
 import { html, useMemo, useState } from '../../vendor/preact.js';
 import { catalog, days, history, records, routines, settings, saveSettings, saveExercises, saveRoutine, deleteRoutine, updateDay } from '../data/store.js';
 import { addDays, agoText, longDate, shortDate, shortDateDow, monthWeeks, shiftMonth, dayOf, dowIndex } from '../lib/dates.js';
@@ -22,7 +23,7 @@ import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { RanisSheet, SignSheet } from './gym-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, friend: FriendSheet, rani: RaniSheet, odds: OddsSheet, ranis: RanisSheet, cardio: CardioSheet };
+const VIEWS = { trip: TripScreen, picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, friend: FriendSheet, rani: RaniSheet, odds: OddsSheet, ranis: RanisSheet, cardio: CardioSheet };
 export const Sheets = () => sheets.value.map(s => {
   // 다른 계정이나 연결에 이전 초대 번호, 별명, 수락 화면을 넘기지 않는다.
   const key = s.view === 'friend' ? JSON.stringify([s.id, user.value?.uid, settings.value.friend?.code]) : s.id;

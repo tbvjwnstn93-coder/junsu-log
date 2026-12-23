@@ -12,6 +12,7 @@ import { displayProgress, friendsOf, rani } from '../lib/gacha.js';
 import { game } from './draw-tab.js';
 import { goDraw } from './pair.js';
 import { FriendCard } from './friend.js';
+import { TripCard } from './trip.js';
 import { view } from './friend-link.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
@@ -27,6 +28,7 @@ export function GymTab() {
     <${Scene} p=${p} />
     <${FriendCard} />
     <${Today} />
+    <${TripCard} />
     <${Ranis} />
     <${NextGift} p=${p} />
     <${Week} />
