@@ -38,45 +38,59 @@ export function GymTab() {
 // 장면은 앱을 켜 둔 동안 한 번만 만든다. 다른 화면에 다녀오면 멈춰 둔 것을 다시 건다.
 const stage = { canvas: null, api: null, making: null, onTap: () => {}, photo: null, greeted: false };
 // 지난번 모습의 사진. 3D가 준비되기 전에 먼저 보여 준다. 처음 여는 기기에는 빈 체육관 사진을 보여 준다.
-const PHOTO = 'gym-photo-yard', FIRST = `assets/gym-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`;
-kv.del('gym-photo').catch(() => {});   // 마당이 생기기 전의 사진
+const PHOTO = 'gym-photo-yard-v2', FIRST = `assets/gym-${['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][new Date().getMonth()]}.webp`;
+// 앞마당이 없는 장면에서 저장됐을 수 있는 미리보기만 지운다.
+for (const key of ['gym-photo', 'gym-photo-yard']) kv.del(key).catch(() => {});
 kv.get(PHOTO).then(v => { if (v) stage.photo ??= v; else new Image().src = FIRST; }).catch(() => {});
 
 // 앱 화면에 필요한 파일을 다 받은 뒤에 3D 파일을 한꺼번에 받기 시작한다. 로그인을 확인하는 동안 준비가 된다.
-for (const f of ['vendor/three.js', ...['gym-scene', 'kit', 'folk', 'yard', 'room', 'stations', 'goods', 'tteok', 'crowd'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
+// 구버전 기기에 남은 실내 전용 모듈을 다시 쓰지 않도록 미리 읽기와 실행에 같은 새 주소를 쓴다.
+const gymModule = new URL('../scene/gym-yard.js', import.meta.url).href;
+for (const f of ['vendor/three.js', gymModule, ...['kit', 'folk', 'yard', 'room', 'stations', 'goods', 'tteok', 'crowd'].map(n => `src/scene/${n}.js`)]) document.head.append(Object.assign(document.createElement('link'), { rel: 'modulepreload', href: f }));
 
 // 앞마당에 놀러 온 라니. 고르기 전에는 별이 많은 라니부터 나온다.
+const flatYard = signal(false);
 const MOST = FRIENDS, ranis = computed(() => friendsOf(game().pulls, settings.value.ranis));
 const BACK = ['회원만 들어가는 데래요. 헉, 헉.', '안에 떡이 이렇게 많은데 참으라고요?', '저는 구경만 할게요. 마당이 편해요.', '방금 그거 유산소로 쳐 주세요.'];
 // 옮긴 자리를 기억한다. 나와 있지 않은 라니의 자리는 남기지 않는다.
 function moveRani(id, spot) { const old = settings.value.spots ?? {}; saveSettings({ spots: { ...Object.fromEntries(ranis.value.filter(k => old[k]).map(k => [k, old[k]])), [id]: spot } }); }
 function Ranis() {
   const list = ranis.value, any = game().pulls.length > 0;
-  return html`<button class="rani-row" onClick=${() => (any ? openSheet('ranis') : goDraw())}><span><b>${any ? '앞마당 라니' : '앞마당에 라니 부르기'}</b><small>${any ? `${list.length} / ${MOST}마리, 마당에서 끌어 옮겨 보세요` : '뽑으면 여기서 같이 놀아요'}</small></span>${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${42} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
+  return html`<button class="rani-row" onClick=${() => (any ? openSheet('ranis') : goDraw())}><span><b>${any ? '앞마당 라니' : '앞마당에 라니 부르기'}</b><small>${any ? `${list.length} / ${MOST}마리, ${flatYard.value ? '사진으로 보는 중이에요' : '마당에서 끌어 옮겨 보세요'}` : '뽑으면 여기서 같이 놀아요'}</small></span>${any && html`<i>${list.map(id => html`<${Sticker} key=${id} name=${`rani-${id}`} size=${42} />`)}</i>`}<${Icon} name="right" size=${20} /></button>`;
 }
 export function RanisSheet() {
   const list = ranis.value, have = friendsOf(game().pulls, undefined, Infinity);
   const flip = id => { if (list.includes(id)) saveSettings({ ranis: list.filter(x => x !== id) }); else if (list.length < MOST) saveSettings({ ranis: [...list, id] }); else say(`${MOST}마리까지예요. 한 마리를 먼저 돌려보내 주세요.`); };
-  return html`<${Sheet} title="앞마당에 부르기" sub=${`${MOST}마리까지. 마당에서 끌면 자리를 옮길 수 있어요. 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${() => closeSheet()}>마당 보러 가기</button>`}>
+  return html`<${Sheet} title="앞마당에 부르기" sub=${`${MOST}마리까지. ${flatYard.value ? '3D가 켜지면 자리를 옮길 수 있어요.' : '마당에서 끌면 자리를 옮길 수 있어요.'} 지금 ${list.length}마리`} foot=${html`<button class="btn primary wide" onClick=${() => closeSheet()}>마당 보러 가기</button>`}>
     <div class="album book pick"><ul>${have.map(id => { const r = rani(id), on = list.includes(id); return html`<li key=${id} data-star=${r.star}><button class=${cx(on && 'on')} aria-pressed=${on} onClick=${() => flip(id)}><${Sticker} name=${`rani-${id}`} size=${88} /><b>${r.name}</b></button></li>`; })}</ul></div>
   <//>`;
 }
 
 function makeStage(info) {
   if (stage.making) return stage.making;
-  const canvas = stage.canvas, mine = stage.making = import('../scene/gym-scene.js')
+  const canvas = stage.canvas, mine = stage.making = import(gymModule)
     .then(m => m.mountGym(canvas, info, { onTap: hit => stage.onTap(hit), onMoved: moveRani, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches }))
     .then(api => { if (stage.making !== mine) { api.stop(); throw new Error('그사이 로그아웃했다'); } return (stage.api = api); });
   return mine;
 }
 // 로그아웃하면 다음 사람에게 앞사람의 체육관이 보이지 않게 치운다.
 export function closeStage() {
+  flatYard.value = false;
   stage.api?.stop(); stage.canvas?.remove();
   Object.assign(stage, { canvas: null, api: null, making: null, photo: null, greeted: false });
   kv.del(PHOTO);
 }
 function takePhoto() {
   try { stage.photo = stage.api.photo('#e7efdc'); kv.set(PHOTO, stage.photo).catch(() => {}); } catch { /* 사진은 없어도 된다 */ }
+}
+
+// 3D를 쓸 수 없는 동안에도 선택한 라니를 계절 사진 양쪽에 보여 준다.
+const EDGES = [[14, 73], [86, 73], [25, 84], [75, 84], [12, 88]];
+function YardPhoto({ ids }) {
+  return html`<div class="yard-photo">
+    <img src=${FIRST} alt="말랑짐 앞마당" />
+    ${ids.map((id, i) => html`<img key=${id} class="yard-guest" src=${`assets/stickers/rani-${id}.webp`} alt=${rani(id).name} style=${`left:${EDGES[i][0]}%;top:${EDGES[i][1]}%`} />`)}
+  </div>`;
 }
 
 function Scene({ p }) {
@@ -92,10 +106,25 @@ function Scene({ p }) {
     let gone = false, timer;
     stage.onTap = hit => { if (!hit) { setBubble(null); return; } const text = lineFor(hit, latest.current); setBubble({ ...hit, text, id: Date.now() }); };
     if (!stage.canvas) { stage.canvas = document.createElement('canvas'); stage.canvas.setAttribute('role', 'img'); stage.canvas.setAttribute('aria-label', '떡 체육관. 회원과 기구를 누르면 말을 걸어요'); }
-    box.current.prepend(stage.canvas);
+    const canvas = stage.canvas;
+    box.current.prepend(canvas);
+    const lost = () => {
+      clearTimeout(timer);
+      flatYard.value = true;
+      stage.api?.pause(); setBubble(null); setState('flat');
+    };
+    const restored = () => {
+      if (gone || !stage.api) return;
+      flatYard.value = false;
+      stage.api.update(latest.current.info); stage.api.play(); setState('ready');
+    };
+    canvas.addEventListener('webglcontextlost', lost);
+    canvas.addEventListener('webglcontextrestored', restored);
     if (!stage.photo) kv.get(PHOTO).then(v => { if (v && !gone && !stage.api) setPhoto(stage.photo = v); }).catch(() => {});
     makeStage(info).then(api => {
       if (gone) return;
+      if (api.contextLost()) { lost(); return; }
+      flatYard.value = false;
       api.update(latest.current.info); api.play(); setState('ready');
       setTimeout(() => { if (!gone) setPhoto(null); }, 500);           // 3D가 다 떠오를 때까지 사진을 뒤에 깔아 둔다
       if (stage.greeted) return;
@@ -105,15 +134,24 @@ function Scene({ p }) {
         if (latest.current.info.mode !== 'mid') setBubble(b => b ?? { ...api.head(), name: '쑥떡이', text: greeting(), id: Date.now() });   // 운동하는 중에는 응원 팻말을 가리지 않는다
         timer = setTimeout(() => { if (!gone) takePhoto(); }, 2600);
       }, 900);
-    }).catch(() => { if (!gone) setState('flat'); });
-    const hide = () => { if (document.hidden && stage.api) takePhoto(); };
+    }).catch(() => { if (!gone) lost(); });
+    const hide = () => { if (document.hidden && stage.api && !flatYard.value) takePhoto(); };
     document.addEventListener('visibilitychange', hide);
-    return () => { gone = true; clearTimeout(timer); document.removeEventListener('visibilitychange', hide); if (stage.api) { if (!stage.photo) takePhoto(); stage.api.pause(); } stage.canvas?.remove(); };
+    return () => {
+      gone = true;
+      canvas.removeEventListener('webglcontextlost', lost);
+      canvas.removeEventListener('webglcontextrestored', restored);
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', hide);
+      if (stage.api) { if (!stage.photo && !flatYard.value) takePhoto(); stage.api.pause(); }
+      canvas.remove();
+    };
   }, []);
-  useEffect(() => { stage.api?.update(info); }, [JSON.stringify(info)]);
+  useEffect(() => { if (!flatYard.value) stage.api?.update(info); }, [JSON.stringify(info)]);
   useEffect(() => { if (!bubble) return; const t = setTimeout(() => setBubble(null), 4200); return () => clearTimeout(t); }, [bubble?.id]);
   return html`<div class=${cx('scene', state)}><div class="scene-spot" ref=${box}></div>
-    ${state === 'flat' ? html`<img src="assets/stickers/gym.webp" alt="떡 회원 단체 사진" />` : photo && html`<img class="scene-photo" src=${photo} alt="" />`}
+    ${state === 'flat' ? html`<${YardPhoto} ids=${info.ranis} />` : photo && html`<img class="scene-photo" src=${photo} alt="" />`}
+    ${state === 'flat' && html`<span class="scene-wait" role="status">3D 대신 미리보기</span>`}
     ${state === 'loading' && photo === FIRST && html`<span class="scene-wait" role="status">떡들이 들어오는 중</span>`}
     ${bubble && html`<div class="bubble" key=${bubble.id} style=${`left:${bubble.x}%;top:${bubble.y}%`} role="status"><b>${bubble.name}</b>${bubble.text}</div>`}
   </div>`;
