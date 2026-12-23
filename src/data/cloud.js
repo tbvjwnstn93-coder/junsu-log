@@ -1,9 +1,10 @@
 import { firebaseConfig } from '../../firebase-config.js';
-import { kv } from './kv.js';
-import { attachBackend, attachCache, dirtyDates, receiveDays, receiveMeta, resetStore, restore, status } from './store.js';
+import { makeDayWriter } from './day-writer.js';
+import { kv, userCache } from './kv.js';
+import { attachBackend, attachCache, days, flush, receiveDays, receiveMeta, resetStore, restore, status } from './store.js';
 
 // Firebase 연결. 기록은 users/{내 uid}/days/{날짜} 한 장씩, 종목과 설정은 users/{내 uid}/meta/ 아래 세 장에 둔다.
-let fb, auth, db, stops = [];
+let fb, auth, db, stops = [], session = 0;
 
 async function boot() {
   if (fb) return fb;
@@ -30,29 +31,47 @@ export async function signIn() {
 }
 
 export async function signOut() {
-  disconnect();
+  await flush();
+  // 기기 저장까지 실패하면 로그아웃으로 화면의 마지막 기록을 지우지 않는다.
+  if (status.value.unsynced && status.value.cacheError) return false;
   const uid = auth?.currentUser?.uid;
-  if (uid) await kv.del(`state:${uid}`);
-  localStorage.removeItem('junsu-log:user');
+  const keep = status.value.unsynced || status.value.queued || status.value.cacheError;
+  disconnect();
+  try { localStorage.removeItem('junsu-log:user'); } catch {}
   await fb.signOut(auth);
   resetStore();
+  if (uid && !keep) await kv.del(`state:${uid}`);
+  return true;
 }
 
 export function disconnect() {
+  session++;
   for (const stop of stops) stop();
   stops = [];
 }
 
 export const lastUser = () => { try { return JSON.parse(localStorage.getItem('junsu-log:user')); } catch { return null; } };
 
-export function openCache(uid) {
-  attachCache({ save: state => kv.set(`state:${uid}`, state) });
-  return kv.get(`state:${uid}`).then(restore);
+export async function openCache(uid) {
+  const cache = userCache(uid), active = session;
+  const state = await cache.load();
+  if (active !== session) return false;
+  attachCache(cache);
+  restore(state);
+  if (cache.readError) status.value = { ...status.value, cacheError: 'read-failed' };
+  return true;
 }
 
-export function makeBackend(fb, db, uid) {
+export function makeBackend(fb, db, uid, write) {
+  const active = session;
+  async function getToken() {
+    const user = auth?.currentUser;
+    if (user?.uid !== uid || active !== session) return null;
+    const token = await user.getIdToken();
+    return active === session && user === auth.currentUser ? token : null;
+  }
+  write ??= makeDayWriter(firebaseConfig.projectId, uid, getToken);
   const root = ['users', uid];
-  const dayRef = date => fb.doc(db, ...root, 'days', date);
   const metaRef = name => fb.doc(db, ...root, 'meta', name);
   // 바뀐 항목만 통째로 갈아 끼운다. (merge만 쓰면 항목 안에서 지운 값이 서버에 남는다.) 비운 항목은 서버에서도 지운다.
   const wrap = (name, patch) => {
@@ -61,63 +80,55 @@ export function makeBackend(fb, db, uid) {
     return [flat ? body : { items: body }, { mergeFields: Object.keys(patch).map(at) }];
   };
   return {
-    saveDay: (date, day) => (day ? fb.setDoc(dayRef(date), day) : fb.deleteDoc(dayRef(date))),
+    saveDay: (date, day, base) => write({ [date]: day }, { [date]: base }),
     saveMeta: (name, patch) => fb.setDoc(metaRef(name), ...wrap(name, patch)),
-    async saveMany({ days, catalog, routines, settings }) {
-      const jobs = Object.entries(days).map(([date, day]) => b => b.set(dayRef(date), day));
-      for (const [name, patch] of [['catalog', catalog], ['routines', routines], ['settings', settings]]) {
-        if (Object.keys(patch).length) jobs.push(b => b.set(metaRef(name), ...wrap(name, patch)));
+    async saveMany({ days, catalog, routines, settings }, bases) {
+      const batch = fb.writeBatch(db);
+      let hasMeta = false;
+      for (const [name, patch] of Object.entries({ catalog, routines, settings })) {
+        if (Object.keys(patch).length) { batch.set(metaRef(name), ...wrap(name, patch)); hasMeta = true; }
       }
-      // 인터넷이 없으면 commit이 끝나지 않고 기다린다. 그래도 모든 묶음이 기기에 먼저 적히도록 한꺼번에 건다.
-      const sends = [];
-      for (let i = 0; i < jobs.length; i += 400) {
-        const b = fb.writeBatch(db);
-        jobs.slice(i, i + 400).forEach(job => job(b));
-        sends.push(b.commit());
-      }
-      await Promise.all(sends);
+      const [day, meta] = await Promise.allSettled([write(days, bases), hasMeta && batch.commit()]);
+      const failure = result => result.status === 'rejected' ? result.reason || 'unavailable' : null;
+      return { ...day.value, dayError: failure(day), metaError: failure(meta) };
     },
   };
 }
 
 export async function connect(user) {
   disconnect();
+  const active = session;
   await boot();
-  localStorage.setItem('junsu-log:user', JSON.stringify({ uid: user.uid, name: user.displayName ?? '', email: user.email ?? '' }));
+  if (active !== session || auth.currentUser?.uid !== user.uid) return;
+  try { localStorage.setItem('junsu-log:user', JSON.stringify({ uid: user.uid, name: user.displayName ?? '', email: user.email ?? '' })); } catch {}
   listen(fb, db, user.uid);
 }
 
 export function listen(fb, db, uid) {
-  const backend = makeBackend(fb, db, uid);
-  const fail = e => { status.value = { ...status.value, ready: true, error: e?.code ?? String(e) }; };
+  const backend = makeBackend(fb, db, uid), active = session;
+  const fail = e => { if (active === session) status.value = { ...status.value, ready: true, error: e?.code ?? String(e) }; };
   let first = true;
   stops.push(fb.onSnapshot(fb.collection(db, 'users', uid, 'days'), { includeMetadataChanges: true }, snap => {
-    // 서버에서 전체 목록을 처음 받았을 때만 '없는 날 = 지운 날'로 본다. 기기에 남은 일부 목록으로는 지우지 않는다.
-    const full = first && !snap.metadata.fromCache;
+    if (active !== session) return;
+    const { fromCache, hasPendingWrites } = snap.metadata;
+    // 구버전 SDK의 로컬 쓰기나 부분 캐시를 서버의 삭제로 해석하지 않는다.
+    const authoritative = !fromCache && !hasPendingWrites;
+    const full = first && authoritative;
     const changes = full
       ? snap.docs.map(d => ({ date: d.id, day: d.data() }))
-      : snap.docChanges().map(c => ({ date: c.doc.id, day: c.type === 'removed' ? null : c.doc.data() }));
-    if (full) first = false;
-    if (changes.length || full) {
-      const mine = dirtyDates();
-      const resend = receiveDays(changes, { full });
-      for (const date of resend) if (!mine.includes(date)) resendDay(backend, date);
-    }
-    status.value = { ...status.value, ready: true, online: !snap.metadata.fromCache, queued: snap.metadata.hasPendingWrites, error: null };
+      : snap.docChanges().filter(c => authoritative || (first && c.type === 'added' && !days.value[c.doc.id]))
+        .map(c => ({ date: c.doc.id, day: c.type === 'removed' ? null : c.doc.data() }));
+    if (changes.length || full) receiveDays(changes, { full, authoritative });
+    first = !authoritative;
+    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null };
   }, fail));
   for (const name of ['catalog', 'routines', 'settings']) {
     stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), snap => {
-      if (!snap.exists() && snap.metadata.fromCache) return; // 아직 못 받은 것일 뿐이므로 비우지 않는다
+      if (active !== session || (!snap.exists() && snap.metadata.fromCache)) return;
       const data = snap.data() ?? {};
       receiveMeta(name, name === 'settings' ? data : data.items);
     }, fail));
   }
   attachBackend(backend);
   stops.push(() => attachBackend(null));
-}
-
-async function resendDay(backend, date) {
-  const { days } = await import('./store.js');
-  const day = days.value[date];
-  if (day) backend.saveDay(date, day).catch(() => {});
 }

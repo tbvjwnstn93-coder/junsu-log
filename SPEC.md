@@ -21,8 +21,9 @@
 - 하루: `{ date, gym, memo, at, items: [{ k, ex, memo?, sets: [{ w, u?, r, rir, t?, ok, at? }] }] }`
   - `w`가 `null`이면 맨몸, 아예 없으면 아직 안 적은 것. `u: 'lb'`는 파운드일 때만. `t`는 warmup / drop / assist / partial (없으면 본세트).
 - 종목: `{ id, name, m, s, brand, type, basis, unit, step, rest?, gyms, mode?, logName?, off?, mergedTo? }`
-- 날짜는 새벽 4시에 넘어간다. 같은 날을 두 기기에서 고치면 `at`이 늦은 쪽이 남는다.
-- 고치면 화면이 먼저 바뀌고 저장은 뒤따른다(`src/data/store.js`). Firestore와 따로 IndexedDB에 마지막 상태를 통째로 넣어 두어 앱이 바로 열린다.
+- 날짜는 새벽 4시에 넘어간다. 같은 날짜를 여러 기기에서 편집하면 `src/data/day-writer.js`가 편집 전 내용과 서버 문서를 대조한다. 바뀐 날은 자동으로 덮어쓰지 않는다. 더보기에서 두 버전을 비교한 뒤 각각 백업하거나 한쪽을 선택한다.
+- 날짜별 저장과 삭제는 Firebase 로그인 토큰으로 Firestore REST의 `batchGet`과 `commit`을 호출한다. 기존 문서는 읽은 `updateTime`이 같을 때만, 새 문서는 아직 없을 때만 쓴다. 저장 대상 날짜마다 추가 문서 읽기가 발생한다. 종목, 루틴, 설정과 실시간 수신에는 기존 SDK를 쓴다.
+- `src/data/store.js`가 입력 시 기기 저장을 시작한다. IndexedDB에 전체 상태를 저장하고 서버가 확인할 때까지 미전송분을 계정별 localStorage에도 임시로 둔다. 저장 실패 시 대기열을 유지한다. 연결 복구나 재시작 시 다시 전송하며 기기 저장 실패는 화면에 알린다. 로그아웃 시 미전송분이 남아 있으면 해당 계정의 캐시를 보존한다.
 
 ## 규칙
 - **떡상**: 그 종목의 지난날 기록이 있어야 한다. 전보다 무겁거나, 같은 무게 이상에서 전보다 많이 하면 떡상. 준비, 부분, 보조 세트는 빼고, 하루에 종목당 한 번만 센다.
@@ -32,7 +33,7 @@
 
 ## 고치는 법
 1. `node tools/serve.mjs 8099` 켜고 `http://127.0.0.1:8099/?demo` 로 열어 본다.
-2. `npm test`
+2. Node.js 24에서 `npm test`. 브라우저 저장 검사는 로컬 서버의 `/tests/restart.html`을 연다.
 3. 떡 그림을 바꿨으면 `python3 tools/art.py`, 화면 글에 새 글자가 생겼으면 `python3 tools/fonts.py <node_modules>`
 4. **올리기 전에 꼭 `npm run release`** (버전 도장과 인터넷 없이 열 파일 목록). 그다음 커밋해서 `main`에 올리면 배포된다.
 

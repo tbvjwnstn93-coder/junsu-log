@@ -1,4 +1,5 @@
 import { signal, computed, batch } from '../../vendor/preact.js';
+import { sameDay } from './day-writer.js';
 import { buildHistory } from '../lib/history.js';
 import { allRecords } from '../lib/records.js';
 import { GYM_NAMES, gymProgress } from '../lib/gym.js';
@@ -29,36 +30,97 @@ export const records = computed(() => allRecords(days.value, catalog.value));
 export const progress = computed(() => gymProgress(days.value, records.value));
 
 const SAVE_DELAY = 500;
-
-// backend: { saveDay(date, day|null), saveMeta(name, patch), saveMany({ days, catalog, routines, settings }) } 모두 Promise를 돌려준다.
-let backend = null;
-let cache = null;                 // 기기 안 저장: { save(state) }
-const dirty = new Map();          // 아직 서버로 보내지 못한 날짜 → 타이머
-let cacheTimer = null;
-
+let backend = null, cache = null, retryTimer, retryDelay = 2000, cacheSeq = 0;
+const dirty = new Map(); // 날짜 → 최초 편집 전 값, 전송 타이머, 진행 중인 요청
+const waiting = {}, sending = {};
+export const conflicts = signal({}); // 날짜 → 비교한 서버 기록. null은 삭제된 날
 export const dirtyDates = () => [...dirty.keys()];
+const bases = keys => Object.fromEntries(keys.map(k => [k, dirty.get(k).base]));
+const code = e => e?.code || String(e?.message ?? e ?? 'unknown');
 
 function snapshot() {
-  return { days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value, dirty: dirtyDates(), waiting: structuredClone(waiting) };
+  const keys = dirtyDates();
+  return { days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value,
+    dirty: keys, bases: bases(keys), conflicts: conflicts.value, waiting: { ...waiting } };
 }
-function remember() {
+
+// 화면 종료 이벤트가 오지 않을 수 있으므로 기기 저장은 입력 시점에 시작한다.
+async function remember() {
+  const unsynced = dirty.size + Object.keys(waiting).length;
+  status.value = { ...status.value, unsynced, ...(!unsynced && { writeError: null }) };
   if (!cache) return;
-  clearTimeout(cacheTimer);
-  cacheTimer = setTimeout(() => cache?.save(snapshot()), 300);
+  const seq = ++cacheSeq;
+  let cacheError = null;
+  try { await cache.save(snapshot()); } catch (e) { cacheError = code(e); }
+  if (seq === cacheSeq && cacheError !== status.value.cacheError) status.value = { ...status.value, cacheError };
 }
 
-function track(promise) {
+function scheduleRetry(error) {
+  if (retryTimer || globalThis.navigator?.onLine === false || ['permission-denied', 'invalid-argument', 'unauthenticated', 'data-loss'].includes(error)) return;
+  retryTimer = setTimeout(() => { retryTimer = null; retryPending(); }, retryDelay);
+  retryTimer.unref?.();
+  retryDelay = Math.min(60000, retryDelay * 2);
+}
+
+// 같은 날짜는 순서대로 보낸다. 응답이 올 때까지 삭제도 미전송 기록으로 남긴다.
+async function send(keys, names = [], many = false) {
+  const b = backend;
+  if (!b) return;
+  const dates = keys.filter(k => dirty.has(k) && !dirty.get(k).flight && !Object.hasOwn(conflicts.value, k));
+  const patches = names.filter(n => waiting[n] && waiting[n] !== sending[n]);
+  if (!dates.length && !patches.length) return;
+  const data = Object.fromEntries(dates.map(k => [k, days.value[k] ?? null]));
+  const meta = Object.fromEntries(patches.map(n => [n, waiting[n]]));
+  Object.assign(sending, meta);
+  const ticket = { data };
+  for (const k of dates) {
+    const job = dirty.get(k);
+    clearTimeout(job.timer); job.timer = null; job.flight = ticket;
+    job.echo = false; delete job.following;
+  }
   status.value = { ...status.value, pending: status.value.pending + 1 };
-  const settle = error => { status.value = { ...status.value, pending: Math.max(0, status.value.pending - 1), ...(error ? { error } : {}) }; };
-  return promise.then(() => settle(null), e => { settle(e?.code || String(e?.message ?? e)); });
+  let error, result;
+  try {
+    const k = dates[0], name = patches[0];
+    if (many) result = await b.saveMany({ days: data, catalog: {}, routines: {}, settings: {}, ...meta }, bases(dates));
+    else if (k) result = await b.saveDay(k, data[k], dirty.get(k).base);
+    else await b.saveMeta(name, meta[name]);
+  } catch (e) { error = code(e); }
+  if (b !== backend) return;
+  const dayError = error || result?.dayError, metaError = error || result?.metaError;
+  if (dayError || metaError) error = code(dayError || metaError);
+  const next = [];
+  for (const k of dates) {
+    const job = dirty.get(k);
+    if (job?.flight !== ticket) continue;
+    job.flight = null;
+    if (dayError) continue;
+    if (Object.hasOwn(result?.conflicts ?? {}, k)) {
+      conflicts.value = { ...conflicts.value, [k]: result.conflicts[k] };
+    } else if ((days.value[k] ?? null) === data[k]) {
+      clearTimeout(job.timer); dirty.delete(k);
+      if ('following' in job) patchMap(days, { [k]: job.following });
+    } else {
+      job.base = data[k]; // 전송 중 다시 편집했다. 방금 확인된 버전부터 이어 쓴다.
+      if (!job.timer) next.push(k);
+    }
+  }
+  for (const n of patches) if (sending[n] === meta[n]) {
+    delete sending[n];
+    if (!metaError && waiting[n] === meta[n]) delete waiting[n];
+  }
+  status.value = { ...status.value, pending: Math.max(0, status.value.pending - 1), ...(error && { writeError: error }) };
+  if (error && (dirty.size || Object.keys(waiting).length)) scheduleRetry(error);
+  if (!dirty.size && !Object.keys(waiting).length) { clearTimeout(retryTimer); retryTimer = null; retryDelay = 2000; }
+  remember();
+  for (const k of next) send([k]);
 }
 
-function pushDay(date) {
-  clearTimeout(dirty.get(date));
-  if (!backend) return;           // 연결 전에는 표시만 남겨 두고, 붙을 때 보낸다
-  dirty.delete(date);
-  track(backend.saveDay(date, days.value[date] ?? null));
-  remember();
+function mark(date) {
+  if (!dirty.has(date)) dirty.set(date, { base: days.value[date] ?? null });
+  const job = dirty.get(date);
+  clearTimeout(job.timer); job.timer = null;
+  return job;
 }
 
 // 하루 기록 고치기. fn은 복사본을 받아 마음대로 바꾼다.
@@ -68,16 +130,24 @@ export function updateDay(date, fn, { now = Date.now(), delay = SAVE_DELAY } = {
   const next = { ...days.value };
   if (isVoid(draft)) delete next[date];
   else next[date] = { ...draft, at: Math.max(now, (days.value[date]?.at ?? 0) + 1) };
+  const job = mark(date);
   days.value = next;
-  clearTimeout(dirty.get(date));
-  dirty.set(date, setTimeout(() => pushDay(date), delay));
+  job.timer = setTimeout(() => { job.timer = null; send([date]); }, delay);
   remember();
 }
 
-// 화면을 떠날 때 미뤄 둔 저장을 바로 보낸다.
+export function retryPending() {
+  if (!backend) return;
+  const dates = dirtyDates(), names = Object.keys(waiting);
+  for (const date of dates) { const job = dirty.get(date); clearTimeout(job.timer); job.timer = null; }
+  if (dates.length > 1 && backend.saveMany) return send(dates, names, true);
+  for (const name of names) send([], [name]);
+  for (const date of dates) send([date]);
+}
+
 export function flush() {
-  if (backend) for (const date of dirtyDates()) pushDay(date);
-  if (cache) { clearTimeout(cacheTimer); return cache.save(snapshot()); }
+  retryPending();
+  return remember();
 }
 
 const patchMap = (sig, patch) => {
@@ -85,12 +155,14 @@ const patchMap = (sig, patch) => {
   for (const [k, v] of Object.entries(patch)) { if (v == null) delete next[k]; else next[k] = v; }
   sig.value = next;
 };
-function saveMeta(name, patch) {
-  remember();
-  if (backend) track(backend.saveMeta(name, patch));
-  else (waiting[name] ??= {}, Object.assign(waiting[name], patch));
+function queueMeta(name, patch) {
+  if (Object.keys(patch).length) waiting[name] = { ...waiting[name], ...patch };
 }
-const waiting = {};
+function saveMeta(name, patch) {
+  queueMeta(name, patch);
+  remember();
+  send([], [name]);
+}
 
 export function saveExercises(list) {
   const patch = Object.fromEntries(list.map(ex => [ex.id, ex]));
@@ -101,9 +173,12 @@ export function saveRoutine(r) { patchMap(routines, { [r.id]: r }); saveMeta('ro
 export function deleteRoutine(id) { patchMap(routines, { [id]: null }); saveMeta('routines', { [id]: null }); }
 export function saveSettings(patch) { saved.value = { ...saved.value, ...patch }; saveMeta('settings', patch); }
 
-// 가져오기: 한꺼번에 많이 쓴다.
+// 가져오기도 일반 편집과 같은 대기열을 쓴다.
 export function applyMany({ days: d = {}, catalog: c = {}, routines: r = {}, settings: s = {} }, now = Date.now()) {
   const stamped = Object.fromEntries(Object.entries(d).map(([date, day]) => [date, { ...day, at: day.at ?? now }]));
+  const dates = Object.keys(stamped), meta = { catalog: c, routines: r, settings: s };
+  dates.forEach(mark);
+  for (const [name, patch] of Object.entries(meta)) queueMeta(name, patch);
   batch(() => {
     days.value = { ...days.value, ...stamped };
     catalog.value = { ...catalog.value, ...c };
@@ -111,72 +186,85 @@ export function applyMany({ days: d = {}, catalog: c = {}, routines: r = {}, set
     saved.value = { ...saved.value, ...s };
   });
   remember();
-  if (backend) return track(backend.saveMany({ days: stamped, catalog: c, routines: r, settings: s }));
-  for (const date of Object.keys(stamped)) dirty.set(date, 0);
-  for (const [name, patch] of [['catalog', c], ['routines', r], ['settings', s]]) if (Object.keys(patch).length) Object.assign(waiting[name] ??= {}, patch);
+  return send(dates, Object.keys(meta), true);
 }
 
-// ── 서버(또는 기기)에서 온 값 받기 ─────────────────────────────
-
-// changes: [{ date, day|null }], full이면 전체 목록이라 여기 없는 날은 다른 기기에서 지운 것이다.
-export function receiveDays(changes, { full = false } = {}) {
-  const next = { ...days.value };
-  const resend = [];
-  const seen = new Set();
-  for (const { date, day } of changes) {
-    seen.add(date);
-    const mine = next[date];
-    if (dirty.has(date)) { resend.push(date); continue; }                    // 지금 고치는 중인 날은 내 것이 우선
-    if (!day) { delete next[date]; continue; }
-    if (mine && (mine.at ?? 0) > (day.at ?? 0)) { resend.push(date); continue; } // 내 것이 더 새것이면 다시 올린다
-    if (mine && mine.at && mine.at === day.at) continue;                         // 방금 내가 올린 것이 돌아온 것
-    next[date] = day;
-  }
-  if (full) for (const date of Object.keys(next)) if (!seen.has(date) && !dirty.has(date)) delete next[date];
+// 변경된 날짜는 서버와 직접 비교하기 전까지 화면에서 덮어쓰지 않는다.
+// 기기 캐시는 서버보다 오래될 수 있다. 캐시의 차이를 이유로 서버에 쓰지 않는다.
+export function receiveDays(changes, { full = false, authoritative = false } = {}) {
+  const next = { ...days.value }, kept = [], seen = new Set();
+  const accept = (date, day) => {
+    if (dirty.has(date)) {
+      const job = dirty.get(date);
+      if (authoritative && job.flight) {
+        // 내 쓰기가 먼저 보인 뒤 다른 기기가 고치면, 늦게 온 성공 응답으로 새 값을 가리지 않는다.
+        if (job.echo) job.following = day;
+        else job.echo = sameDay(job.flight.data[date], day);
+      }
+      if (authoritative && Object.hasOwn(conflicts.value, date)) conflicts.value = { ...conflicts.value, [date]: day };
+      kept.push(date); return;
+    }
+    if (!day) delete next[date];
+    else if (!authoritative && (next[date]?.at ?? 0) > (day.at ?? 0)) kept.push(date);
+    else next[date] = day;
+  };
+  for (const { date, day } of changes) { seen.add(date); accept(date, day); }
+  if (full) for (const date of new Set([...Object.keys(next), ...dirty.keys()])) if (!seen.has(date)) accept(date, null);
   days.value = next;
   remember();
-  return resend;
+  return kept;
+}
+
+export function resolveConflict(date, keepMine) {
+  if (!Object.hasOwn(conflicts.value, date)) return;
+  const { [date]: remote, ...others } = conflicts.value;
+  conflicts.value = others;
+  if (keepMine) dirty.get(date).base = remote;
+  else { clearTimeout(dirty.get(date).timer); dirty.delete(date); patchMap(days, { [date]: remote }); }
+  remember();
+  if (keepMine) return send([date]); // 선택 이후 서버가 바뀌었으면 다시 비교한다.
 }
 
 export function receiveMeta(name, data) {
   const value = data ?? {};
-  if (name === 'catalog') catalog.value = { ...value, ...(waiting.catalog ?? {}) };
-  if (name === 'routines') routines.value = { ...value, ...(waiting.routines ?? {}) };
-  if (name === 'settings') saved.value = { ...value, ...(waiting.settings ?? {}) };
+  if (name === 'catalog' || name === 'routines') {
+    const sig = name === 'catalog' ? catalog : routines;
+    sig.value = value;
+    if (waiting[name]) patchMap(sig, waiting[name]);
+  }
+  if (name === 'settings') saved.value = { ...value, ...waiting.settings };
   remember();
 }
 
-// ── 연결 ─────────────────────────────────────────────
-
 export function attachBackend(b) {
+  if (backend === b) return;
   backend = b;
-  if (!b) return;
-  for (const [name, patch] of Object.entries(waiting)) {
-    delete waiting[name];
-    if (Object.keys(patch).length) track(b.saveMeta(name, patch));
-  }
-  for (const date of dirtyDates()) pushDay(date);
+  clearTimeout(retryTimer); retryTimer = null; retryDelay = 2000;
+  for (const job of dirty.values()) job.flight = null;
+  for (const k of Object.keys(sending)) delete sending[k];
+  status.value = { ...status.value, pending: 0 };
+  retryPending();
 }
-export function attachCache(c) { cache = c; }
+export function attachCache(c) { cache = c; cacheSeq++; }
 
-// 앱을 열자마자 기기에 남아 있던 지난 상태를 그린다. 못 올린 날은 다시 올릴 목록에 넣는다.
 export function restore(state) {
   if (!state) return;
+  for (const date of state.dirty ?? []) dirty.set(date, { base: state.bases?.[date] });
+  for (const [name, patch] of Object.entries(state.waiting ?? {})) queueMeta(name, patch);
   batch(() => {
     days.value = state.days ?? {};
     catalog.value = state.catalog ?? {};
     routines.value = state.routines ?? {};
     saved.value = state.settings ?? {};
+    conflicts.value = state.conflicts ?? {};
+    status.value = { ...status.value, unsynced: dirty.size + Object.keys(waiting).length };
   });
-  for (const date of state.dirty ?? []) if (!dirty.has(date)) dirty.set(date, 0);
-  for (const [name, patch] of Object.entries(state.waiting ?? {})) waiting[name] = { ...patch, ...(waiting[name] ?? {}) };
 }
 
 export function resetStore() {
-  backend = null; cache = null;
-  clearTimeout(cacheTimer);
-  for (const t of dirty.values()) clearTimeout(t);
+  attachBackend(null); attachCache(null);
+  for (const job of dirty.values()) clearTimeout(job.timer);
   dirty.clear();
   for (const k of Object.keys(waiting)) delete waiting[k];
-  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; status.value = { ready: false, online: true, queued: false, pending: 0, error: null }; });
+  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, online: true, queued: false, pending: 0, error: null }; });
 }

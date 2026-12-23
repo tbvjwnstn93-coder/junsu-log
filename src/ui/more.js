@@ -1,5 +1,6 @@
-import { html, useMemo, useRef, useState } from '../../vendor/preact.js';
-import { applyMany, catalog, days, history, progress, routines, saved, settings, saveSettings, status } from '../data/store.js';
+import { html, useRef, useState } from '../../vendor/preact.js';
+import { applyMany, catalog, conflicts, days, flush, resolveConflict, history, progress, routines, saved, settings, saveSettings, status } from '../data/store.js';
+import { setText } from '../lib/export-text.js';
 import { makeBackup, mergePlan, readBundle } from '../lib/bundle.js';
 import { shortDate, longDate, todayKey } from '../lib/dates.js';
 import { MUSCLES, toneOf } from '../lib/muscles.js';
@@ -15,9 +16,10 @@ export function MoreTab({ onSignOut }) {
   const Row = ({ icon, title, sub, onClick }) => html`<button class="menu-row tall" onClick=${onClick}><${Icon} name=${icon} /><span><b>${title}</b>${sub && html`<small>${sub}</small>`}</span><${Icon} name="right" size=${20} /></button>`;
   return html`<div class="more">
     <h1 class="page-title">더보기</h1>
+    ${Object.entries(conflicts.value).map(([date, remote]) => html`<${Conflict} key=${date} date=${date} remote=${remote} />`)}
     <section class="group"><h2>기록</h2>
       <${Row} icon="upload" title="기록 가져오기" sub="토마토팜 파일, 이 앱의 백업 파일" onClick=${() => openSheet('import')} />
-      <${Row} icon="download" title="백업 파일 받기" sub=${`운동 ${p.workouts}일, 종목 ${n}개`} onClick=${backup} />
+      <${Row} icon="download" title="백업 파일 받기" sub=${`운동 ${p.workouts}일, 종목 ${n}개`} onClick=${() => backup()} />
     </section>
     <section class="group"><h2>운동</h2>
       <${Row} icon="list" title="내 종목" sub="이름, 부위, 중량 기준 고치기" onClick=${() => openSheet('catalog')} />
@@ -33,16 +35,34 @@ export function MoreTab({ onSignOut }) {
     </section>
     <section class="group"><h2>계정</h2>
       <p class="account">${demo.value ? '로그인 없이 둘러보는 중이에요. 기록은 이 기기에만 남아요.' : html`<b>${user.value?.displayName || '나'}</b><br /><small>${user.value?.email ?? ''}</small>`}</p>
-      ${!demo.value && html`<p class="quiet">${st.error ? `서버 연결에 문제가 있어요 (${st.error}). 기록은 이 기기에 남아 있어요.` : !st.online ? '지금은 서버와 끊겨 있어요. 적은 것은 이 기기에 남아 있고, 연결되면 올라가요.' : st.pending || st.queued ? '서버에 올리는 중이에요.' : '모든 기록이 서버에 저장돼 있어요.'}</p>`}
+      ${!demo.value && html`<p class="quiet">${st.cacheError ? '기기 저장 실패' : st.writeError || st.error ? '서버 연결 또는 저장에 문제가 있어요.' : !st.online ? '지금은 서버와 끊겨 있어요. 연결되면 다시 보낼게요.' : st.unsynced || st.pending || st.queued || !st.ready ? '서버 저장을 아직 확인하지 못했어요.' : '모든 기록이 서버에 저장돼 있어요.'}</p>`}
+      ${(st.writeError || st.cacheError) && html`<button class="btn small" onClick=${flush}>저장 다시 시도</button>`}
       <${SureButton} cls="btn ghost" ask=${demo.value ? '한 번 더 누르면 나가요' : '한 번 더 누르면 로그아웃해요'} onSure=${onSignOut}>${demo.value ? '둘러보기 끝내기' : '로그아웃'}<//>
     </section>
     <p class="quiet ver">버전 ${VERSION}</p>
   </div>`;
 }
 
-async function backup() {
-  const data = makeBackup({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value });
-  const file = new File([JSON.stringify(data)], `junsu-log-${todayKey()}.json`, { type: 'application/json' });
+// 세트에는 고유 번호가 없어 위치만으로 합치면 다른 세트를 덮어쓸 수 있다.
+function Conflict({ date, remote }) {
+  const mine = days.value[date];
+  const version = (day, label, local) => html`<details class="note-box">
+    <summary>${label} / ${day ? `${day.items.length}종목` : '삭제'}</summary>
+    ${day && html`<p>${settings.value.gyms.find(g => g.id === day.gym)?.name ?? day.gym} ${day.memo}</p>
+      ${day.items.map(it => html`<p><b>${catalog.value[it.ex]?.name ?? it.ex}</b> ${it.memo}<br />
+        ${it.sets.map(s => html`<span>${!s.ok && '미완료 / '}${s.sec != null || s.km != null ? `${s.sec ?? 0}초 / ${s.km ?? 0}km` : s.w === undefined ? `무게 미입력 / ${s.r ?? 0}회` : setText(s)}<br /></span>`)}</p>`)}
+      <button class="btn small" onClick=${() => backup({ [date]: day }, date + (local ? '-local' : '-server'))}>이 기록 백업</button>`}
+    <${SureButton} key=${JSON.stringify([mine, remote])} ask="한 번 더 누르면 이쪽만 남겨요" onSure=${() => resolveConflict(date, local)}>${day ? label + ' 기록 사용' : label + '의 삭제 적용'}<//>
+  </details>`;
+  return html`<section class="group"><h2>${date} 기록 비교</h2>
+    <p class="quiet">한쪽을 선택하면 그날은 선택한 내용만 남아요. 둘 다 필요하면 먼저 각각 백업해 주세요.</p>
+    ${version(mine, '이 기기', true)}${version(remote, '서버', false)}
+  </section>`;
+}
+
+async function backup(records = days.value, label = todayKey()) {
+  const data = makeBackup({ days: records, catalog: catalog.value, routines: routines.value, settings: saved.value });
+  const file = new File([JSON.stringify(data)], `junsu-log-${label}.json`, { type: 'application/json' });
   try {
     if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file] }); return; }
   } catch (e) { if (e?.name === 'AbortError') return; }
@@ -63,8 +83,9 @@ export function ImportSheet() {
     try { setState({ step: 'check', bundle: readBundle(JSON.parse(await file.text())) }); }
     catch (e) { setState({ step: 'pick', error: e instanceof SyntaxError ? '파일이 깨졌거나 JSON 파일이 아니에요.' : e.message }); }
   };
-  const plan = useMemo(() => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over }), [state.bundle, over]);
-  const run = () => { applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
+  const currentPlan = () => state.bundle && mergePlan({ days: days.value, catalog: catalog.value, routines: routines.value, settings: saved.value }, state.bundle, { overwrite: over });
+  const plan = currentPlan();
+  const run = () => { const plan = currentPlan(); applyMany(plan); setState({ step: 'done', bundle: state.bundle, count: Object.keys(plan.days).length }); };
   if (state.step === 'busy') return html`<${Sheet} title="기록 가져오기"><div class="none"><${Sticker} name="steam" size=${140} /><p>파일을 읽는 중이에요</p></div><//>`;
   if (state.step === 'done') return html`<${Sheet} title="다 가져왔어요" foot=${html`<button class="btn primary wide" onClick=${() => { closeAll(); tab.value = 'gym'; }}>회원들 보러 가기</button>`}><div class="none"><${Sticker} name="cheer" size=${160} /><p>${state.count ? html`<b>${state.count}일</b>의 기록이 들어왔어요.` : '새로 들어온 날은 없어요.'}<br />그동안 운동한 만큼 떡 회원도 늘었어요.</p></div><//>`;
   if (state.step === 'check') {
