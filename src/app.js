@@ -1,5 +1,5 @@
 import { html, render, signal, useSignal } from '../vendor/preact.js';
-import { days, flush, settings, status } from './data/store.js';
+import { conflicts, days, flush, resetStore, retryPending, settings, status } from './data/store.js';
 import * as cloud from './data/cloud.js';
 import { demo, hush, say, sheets, tab, tickDay, toast, touch, user } from './ui/state.js';
 import { Icon } from './ui/icons.js';
@@ -35,9 +35,13 @@ function App() {
 }
 
 function NetNote() {
+  if (status.value.cacheError === 'other-tab') return html`<p class="net bad" role="alert">다른 탭에 미전송 기록이 있어요. 이 탭의 기록을 먼저 백업해 주세요.</p>`;
+  if (status.value.cacheError) return html`<p class="net bad" role="alert">기기 저장에 실패했어요. 앱을 닫기 전에 더보기에서 백업 파일을 받아 주세요.</p>`;
   if (demo.value) return null;
+  if (Object.keys(conflicts.value).length) return html`<p class="net bad" role="alert">같은 날짜에 다른 기록이 있어요. 더보기에서 비교해 주세요.</p>`;
   if (!online.value) return html`<p class="net" role="status"><${Icon} name="cloudoff" size=${18} /> 인터넷이 없어요. 이 기기에 저장해 두고, 연결되면 올릴게요.</p>`;
-  if (status.value.error === 'permission-denied') return html`<p class="net bad" role="alert">서버가 저장을 거절했어요. Firebase의 Firestore 규칙이 게시돼 있는지 확인해 주세요.</p>`;
+  if ((status.value.writeError || status.value.error) === 'permission-denied') return html`<p class="net bad" role="alert">서버가 저장을 거절했어요. Firebase의 Firestore 규칙이 게시돼 있는지 확인해 주세요.</p>`;
+  if (status.value.writeError) return html`<p class="net bad" role="alert">서버에 저장하지 못했어요. 더보기에서 다시 시도할 수 있어요.</p>`;
   return null;
 }
 
@@ -91,7 +95,7 @@ async function leave() {
     boot();
     return;
   }
-  await cloud.signOut();
+  if (!await cloud.signOut()) { say('저장하지 못한 기록이 있어요. 백업 후 다시 시도해 주세요.'); return; }
   user.value = null;
 }
 
@@ -100,12 +104,16 @@ async function boot() {
   if (ask != null || sessionStorage.getItem('junsu-log:demo')) { await startDemo(ask === 'empty'); return; }
   // 지난번에 쓰던 사람이면 로그인 확인을 기다리지 않고 기기에 남은 기록부터 보여 준다.
   const last = cloud.lastUser();
-  if (last) { await cloud.openCache(last.uid); user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
+  if (last && await cloud.openCache(last.uid)) { user.value = { uid: last.uid, displayName: last.name, email: last.email }; }
   try {
     await cloud.watchUser(async u => {
       if (demo.value) return;
-      if (!u) { if (user.value) { const { resetStore } = await import('./data/store.js'); cloud.disconnect(); resetStore(); } user.value = null; return; }
-      if (last?.uid !== u.uid) { const { resetStore } = await import('./data/store.js'); resetStore(); await cloud.openCache(u.uid); }
+      if (!u || user.value?.uid !== u.uid) {
+        cloud.disconnect(); resetStore();
+        if (!u) { user.value = null; return; }
+        user.value = undefined;
+        if (!await cloud.openCache(u.uid)) return;
+      }
       user.value = { uid: u.uid, displayName: u.displayName ?? '', email: u.email ?? '' };
       await cloud.connect(u);
     });
@@ -115,10 +123,10 @@ async function boot() {
 }
 
 document.documentElement.classList.toggle('touch', touch);
-addEventListener('online', () => { online.value = true; });
+addEventListener('online', () => { online.value = true; retryPending(); });
 addEventListener('offline', () => { online.value = false; });
 addEventListener('pagehide', flush);
-document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else tickDay(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); else { tickDay(); if (status.value.writeError) retryPending(); } });
 setInterval(tickDay, 60e3);
 
 // 새 버전은 뒤에서 받아 두고, 준비되면 한 번 누르게 한다. 기록 중에 화면이 멋대로 바뀌지 않는다.
@@ -131,7 +139,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
   }).catch(() => {});
   let turning = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !turning) { turning = true; flush(); location.reload(); } });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !turning) { turning = true; flush().then(() => { if (!status.value.cacheError || !status.value.unsynced) location.reload(); else turning = false; }); } });
 }
 
 render(html`<${App} />`, document.getElementById('root'));
