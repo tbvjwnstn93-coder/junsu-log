@@ -8,6 +8,8 @@ import { dayMuscles, dayStats, isDone } from '../lib/workout.js';
 import { nextRun, openRun, sessions } from '../lib/sessions.js';
 import { closeSheet, goDay, minute, openSheet, run, say, today, user } from './state.js';
 import { BakedRow, statWords } from './baked.js';
+import { FriendCard } from './friend.js';
+import { view } from './friend-link.js';
 import { Icon } from './icons.js';
 import { Sheet, Sticker, cx } from './bits.js';
 import { GoalRows, PartBars } from './part-bars.js';
@@ -20,6 +22,7 @@ export function GymTab() {
   return html`<div class="gym-tab">
     <header class="gym-head"><h1><button aria-label=${`${settings.value.gymName}, 이름 바꾸기`} onClick=${() => openSheet('sign')}>${settings.value.gymName}<${Icon} name="pencil" size=${20} /></button></h1><p>${name ? `${name} 관장, ` : ''}운동 ${p.workouts}일째, 회원 ${p.members.length + 1}명</p></header>
     <${Scene} p=${p} />
+    <${FriendCard} />
     <${Today} />
     <${NextGift} p=${p} />
     <${Week} />
@@ -60,7 +63,7 @@ function Scene({ p }) {
   const now = weeklySets(days.value, catalog.value, today.value, settings.value.weekStart);
   const info = {
     stage: p.stage, members: p.members.map(m => m.id), goods: p.goods.map(g => g.id), sets: now.main, ...sceneOf(days.value[today.value], catalog.value, today.value, minute.value),
-    workouts: p.workouts, risen: p.risen, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
+    workouts: p.workouts, risen: p.risen, guest: !!view.value?.theirs, name: settings.value.gymName, hour: new Date().getHours(), month: new Date().getMonth() + 1,
   };
   const latest = useRef(null); latest.current = { now, p, info };   // 말풍선은 늘 지금 기록으로 말한다
   useEffect(() => {
@@ -105,6 +108,7 @@ function greeting() {
 const STATION = { 가슴: '벤치프레스', 등: '랫풀다운', 하체: '스쿼트랙', 어깨: '덤벨랙', 이두: '바벨컬 존', 삼두: '케이블', 둔근: '힙 머신', 복근: '매트', 유산소: '트레드밀' };
 const pickLine = list => list[Math.floor(Math.random() * list.length)];
 
+const GUEST = ['운동 끝나고 들렀어요. 수건은 제 거예요.', '여기 떡은 먹으면 안 된다면서요?', '뿔은 없어요. 그래서 문을 잘 지나가요.', '밭에도 놀러 와요. 배추가 잘 자랐어요.'];
 function lineFor(hit, { now, p, info }) {
   if (hit.kind === 'station') {
     const n = now.main[hit.id] ?? 0, last = lastTrained(days.value, catalog.value, today.value)[hit.id];
@@ -112,6 +116,7 @@ function lineFor(hit, { now, p, info }) {
     if (hit.id === '유산소' && now.cardio.minutes) return `이번 주 유산소 ${now.cardio.minutes}분`;
     return n ? `이번 주 ${hit.id} ${n}세트` : last ? `${hit.id}, ${last.ago}일째 쉬는 중` : `${hit.id} 기록이 아직 없어요`;
   }
+  if (hit.kind === 'guest') { hit.name = `${view.value?.name ?? '친구'}네 고라니`; return pickLine(GUEST); }
   if (hit.kind === 'member') { const m = MEMBERS.find(x => x.id === hit.id); hit.name = m.name; return hit.role === 'cheer' ? pickLine(CHEERS) : hit.role === 'aid' ? SPOTS[info.part] : pickLine(m.says); }
   if (hit.kind === 'goods') { const g = GOODS.find(x => x.id === hit.id); hit.name = g.name; return hit.id === 'trophy' ? `지금까지 떡상 ${p.risen}번` : hit.id === 'neon' ? '이름 옆 연필을 누르면 간판을 바꿀 수 있어요' : `${g.at}번째 운동 날에 들어왔어요`; }
   hit.name = '쑥떡이';

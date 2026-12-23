@@ -15,12 +15,13 @@ import { ExerciseSheet, PickerSheet } from './picker.js';
 import { gymShort } from './log.js';
 import { SummarySheet } from './finish.js';
 import { CardioSheet } from './cardio.js';
+import { FriendSheet } from './friend.js';
 import { SetChips, Trend } from './trend.js';
 import { weeklySets } from '../lib/weekly.js';
 import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { SignSheet } from './gym-tab.js';
 
-const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, cardio: CardioSheet };
+const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, friend: FriendSheet, cardio: CardioSheet };
 export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);

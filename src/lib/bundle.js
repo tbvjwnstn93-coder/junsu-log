@@ -40,6 +40,6 @@ export function mergePlan(current, bundle, { overwrite = false } = {}) {
   const inGyms = bundle.settings?.gyms ?? [], myGyms = current.settings.gyms ?? [];
   const newGyms = inGyms.filter(g => !myGyms.some(x => x.id === g.id));
   if (newGyms.length) settings.gyms = [...myGyms, ...newGyms];
-  for (const [k, v] of Object.entries(bundle.settings ?? {})) if (k !== 'gyms' && (overwrite || current.settings[k] === undefined)) settings[k] = v;
+  for (const [k, v] of Object.entries(bundle.settings ?? {})) if (k !== 'gyms' && k !== 'friend' && (overwrite || current.settings[k] === undefined)) settings[k] = v;
   return { days, catalog, routines, settings, skipped };
 }

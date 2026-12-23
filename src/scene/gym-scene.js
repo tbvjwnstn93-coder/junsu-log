@@ -49,7 +49,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   const stations = PARTS.map(buildStation), byPart = new Map(stations.map(s => [s.id, s])); stations.forEach(s => scene.add(s.group));
   const labels = buildLabels(stations), stacks = buildStacks(stations); scene.add(labels.mesh, stacks.mesh); await rest();
 
-  let info = first, light = lightFor(first.hour), t = 0;
+  let dead = false, info = first, light = lightFor(first.hour), t = 0;
   const goods = new Map(), members = new Map(), extras = [];
   let ssuk = null, shelf = null, tree = null, sign = null;
   const live = { lamp: 0 };
@@ -66,7 +66,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     if (info.month === 12 && !tree) { tree = buildTree(); tree.group.position.set(-HALF + 0.86, 0, -HALF + 0.86); scene.add(tree.group); if (goods.has('plant')) goods.get('plant').group.position.set(4.0, 0, 1.62); }
     for (const id of info.members) if (!members.has(id)) { const g = makeMember(id); g.scale.setScalar(K); const sh = shade(1.25, 1.1, 0.26); scene.add(g, sh); members.set(id, { id, g, sh, seed: members.size * 1.7 + 0.6 }); }
     ssuk = updateSsuk(scene, ssuk, info.stage);
-    seat();
+    seat(); visit();
   }
 
   // 누가 어디에 있는지 정한다. 운동 전(before)에는 저마다 제 기구를 쓰고, 하는 중(mid)에는 쑥떡이만 운동하고 모두 둘러서서 응원한다.
@@ -139,7 +139,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   }
 
   function step(dt) {
-    t += dt;
+    t += dt; stay(dt);
     for (const m of [...members.values(), ssuk]) { if (m.hop > 0) m.hop = Math.max(0, m.hop - dt * 2.4); pose(m, dt); blink(m.g, t, m.seed); }
     for (const m of [...members.values(), ssuk]) if (m.pop < 1) m.g.scale.setScalar(m === ssuk ? SSUK_K : K);
     stations.forEach((s, i) => { if (s.user) restPose(s.user.g); s.act(s.user?.g ?? null, t + i * 1.3, s.user === ssuk ? SSUK_K : K, !!s.helper); if (s.step) s.step.visible = false; if (s.bar && !s.user) s.bar.rotation.set(0, 0, 0); if (s.user?.hop > 0) s.user.g.position.y += Math.sin((1 - s.user.hop) * Math.PI) * 0.12; if (s.helper) { assist(s, s.helper.g, t + i * 1.3, turnToView); if (s.aid.cheer) handsUp(s.helper.g, s.helper.g.userData.half * 0.9 + 0.16, 0.06 + Math.sin(t * 10) * 0.05, Math.sin(t * 5) * 0.08); } });
@@ -153,6 +153,27 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
     m.pop = Math.min(1, m.pop + dt * 2.6); const x = Math.max(0, m.pop) - 1, k = 1 + 2.4 * x * x * x + 1.4 * x * x, base = m === ssuk ? SSUK_K : K;
     m.g.visible = m.pop > 0; m.g.scale.setScalar(base * Math.max(0.05, k)); m.sh.scale.multiplyScalar(m.pop > 0 ? Math.max(0.05, k) : 0.01);
     if (m.pop < 0.5) for (const s of stations) if (s.legs && s.user === m) s.legs.visible = false;
+  }
+
+  // 놀러 온 친구. 친구가 오늘 운동한 날에만 파일을 받아서 세운다.
+  let guest = null, calling = false;
+  async function visit() {
+    if (guest) { guest.g.visible = guest.sh.visible = !!info.guest; return; }
+    if (!info.guest || calling) return;
+    calling = true;
+    try {
+      const m = await import('./gorani.js');
+      if (dead || guest) return;
+      const g = m.makeGorani({ muscle: 0.4, tusk: 0.4, towel: true }), sh = shade(1.3, 1.1, 0.3); g.scale.setScalar(1.25); g.position.set(0.95, 0, 3.55); g.rotation.y = 0.62; sh.position.set(0.95, 0.02, 3.55);
+      guest = { g, sh, hop: 0, blink: m.blink }; scene.add(g, sh); visit(); if (reduced || still) { stay(0.001); draw(); }
+    } catch { /* 못 받으면 카드로만 알린다 */ } finally { calling = false; }
+  }
+  function stay(dt) {
+    if (!guest?.g.visible) return;
+    const { g } = guest, u = g.userData, b = Math.sin(t * 2.1 + 0.8), wave = Math.max(0, Math.sin(t * 0.7)) ** 3;
+    guest.hop = Math.max(0, guest.hop - dt * 2.4); g.position.y = 0 + (guest.hop ? Math.sin((1 - guest.hop) * Math.PI) * 0.34 : 0);
+    u.torso.scale.set(1 - b * 0.012, 1 + b * 0.018, 1 - b * 0.012); u.arms.r.rotation.z = 2.45 + Math.sin(t * 9) * 0.22 * wave; u.arms.l.rotation.z = -0.34 - b * 0.06;
+    guest.blink(g, t, 1.9);
   }
 
   // ── 카메라 ──
@@ -178,6 +199,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   };
   function find(nx, ny) {
     p2.set(nx, ny); aim(); ray.setFromCamera(p2, cam);
+    if (guest?.g.visible && hitBox(pt.set(guest.g.position.x, 0, guest.g.position.z), 1, 1.5, 1) != null) return { kind: 'guest', id: 'guest', m: guest, top: 1.5, at: pt.clone() };
     let best = null; const see = (d, hit) => { if (d != null && (!best || d < best.d)) best = { d, ...hit }; };
     for (const m of [...members.values(), ssuk]) {
       if (m.g.userData.balls) { m.g.userData.balls.forEach(b => { b.getWorldPosition(pt); see(hitBox(pt, 0.6, 0.6, 0.6), { kind: 'member', id: m.id, m, top: 0.65, at: pt.clone() }); }); continue; }
@@ -211,7 +233,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   canvas.addEventListener('pointerdown', onDown); canvas.addEventListener('pointermove', onMove); canvas.addEventListener('pointerup', onUp); canvas.addEventListener('pointercancel', onCancel);
 
   // ── 돌리기. 안 보이면 멈추고, 가만히 있을 때는 초당 30장만 그린다. ──
-  let raf = 0, lastT = 0, seen = true, fast = 0, dead = false;
+  let raf = 0, lastT = 0, seen = true, fast = 0;
   const wake = () => { fast = performance.now() + 900; };
   let beat = 0;
   function draw(all = true) { aim(); renderer.shadowMap.needsUpdate = all || beat++ % 2 === 0; renderer.render(scene, cam); } // 그림자는 두 번에 한 번만 다시 그린다

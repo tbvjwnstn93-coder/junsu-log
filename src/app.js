@@ -7,6 +7,7 @@ import { Icon } from './ui/icons.js';
 import { Sticker, cx } from './ui/bits.js';
 import { LogTab } from './ui/log.js';
 import { GymTab, closeStage } from './ui/gym-tab.js';
+import { FriendLink, forget } from './ui/friend-link.js';
 import { CalendarTab } from './ui/calendar.js';
 import { MoreTab } from './ui/more.js';
 import { Sheets } from './ui/sheets.js';
@@ -32,7 +33,7 @@ function App() {
       <${TimerBar} />
       <nav class="tabs" aria-label="화면">${TABS.map(([id, label, icon]) => html`<button key=${id} class=${cx(tab.value === id && 'on')} aria-current=${tab.value === id ? 'page' : undefined} onClick=${() => { if (tab.value === id) scrollTo({ top: 0, behavior: 'smooth' }); else { tab.value = id; scrollTo(0, 0); } }}><span><${Icon} name=${icon} size=${25} /></span>${tabName(id, label)}</button>`)}</nav>
     </div>
-    <${Pad} /><${Sheets} /><${Toast} />`;
+    <${Pad} /><${Sheets} /><${FriendLink} /><${Toast} />`;
 }
 
 function NetNote() {
@@ -105,6 +106,7 @@ async function leave() {
     return;
   }
   if (!await cloud.signOut()) { say('저장하지 못한 기록이 있어요. 백업 후 다시 시도해 주세요.'); return; }
+  forget();
   user.value = null;
 }
 

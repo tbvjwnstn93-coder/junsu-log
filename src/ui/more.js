@@ -9,6 +9,7 @@ import { newKey } from '../lib/workout.js';
 import { closeAll, closeSheet, demo, openSheet, say, tab, user } from './state.js';
 import { Icon } from './icons.js';
 import { Chip, ChipRow, Field, Select, Sheet, Sticker, SureButton, Toggle, cx } from './bits.js';
+import { friendSub } from './friend.js';
 import { VERSION } from '../version.js';
 
 export function MoreTab({ onSignOut }) {
@@ -33,6 +34,7 @@ export function MoreTab({ onSignOut }) {
     <section class="group"><h2>트레이닝 로그</h2>
       <${Field} label="트레이닝 로그 주소" help="적어 두면 글을 복사한 뒤 바로 열 수 있어요."><input type="url" inputmode="url" placeholder="https://" value=${s.logUrl} onChange=${e => { const v = e.currentTarget.value.trim(); if (v && !/^https:\/\//.test(v)) { say('https://로 시작하는 주소를 적어 주세요'); return; } saveSettings({ logUrl: v }); say(v ? '저장했어요' : '지웠어요'); }} /><//>
     </section>
+    ${!demo.value && html`<section class="group"><h2>친구</h2><${Row} icon="swap" title="친구와 잇기" sub=${friendSub()} onClick=${() => openSheet('friend')} /></section>`}
     <section class="group"><h2>계정</h2>
       <p class="account">${demo.value ? '로그인 없이 둘러보는 중이에요. 기록은 이 기기에만 남아요.' : html`<b>${user.value?.displayName || '나'}</b><br /><small>${user.value?.email ?? ''}</small>`}</p>
       ${!demo.value && html`<p class="quiet">${st.cacheError ? '기기 저장 실패' : st.writeError || st.error ? '서버 연결 또는 저장에 문제가 있어요.' : !st.online ? '지금은 서버와 끊겨 있어요. 연결되면 다시 보낼게요.' : st.unsynced || st.pending || st.queued || !st.ready ? '서버 저장을 아직 확인하지 못했어요.' : '모든 기록이 서버에 저장돼 있어요.'}</p>`}
