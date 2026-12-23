@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MEMBERS, SPOTS, STAGES, sceneOf } from '../src/lib/gym.js';
 import { T as Three } from '../src/scene/kit.js';
-import { updateSsuk } from '../src/scene/gym-scene.js';
+import { placeGuest, updateSsuk } from '../src/scene/gym-scene.js';
+import { makeGoods } from '../src/scene/goods.js';
+import { HALF } from '../src/scene/room.js';
 import { CROWD } from '../src/scene/crowd.js';
 import { PARTS, PLACE } from '../src/scene/stations.js';
 
@@ -27,6 +29,28 @@ test('기구에서 성장한 쑥떡이가 다른 기구로 이동해도 예전 �
   assert.equal(grown.sh.parent, room);
   assert.equal(updateSsuk(room, grown, STAGES[2]), grown);
   assert.equal(lat.children.length, 1);
+});
+
+test('놀러 온 친구는 동상, 기구, 응원하는 회원과 겹치지 않고 그림자와 함께 움직인다', () => {
+  const g = new Three.Group(), sh = new Three.Group(), visitor = { g, sh };
+  const statue = makeGoods('statue'), base = statue.group.position;
+  for (const mode of ['before', 'mid', 'after']) for (const part of PARTS) {
+    for (let n = 0; n <= MEMBERS.length; n++) {
+      placeGuest(visitor, { guest: true, mode, part, members: MEMBERS.slice(0, n) });
+      const { x, z } = g.position;
+      assert.ok(g.visible && sh.visible);
+      assert.deepEqual([sh.position.x, sh.position.z], [x, z]);
+      assert.ok(Math.max(Math.abs(x), Math.abs(z)) + 0.5 < HALF);
+      assert.ok(Math.abs(x - base.x) > statue.hit[0] / 2 + 0.5 || Math.abs(z - base.z) > statue.hit[2] / 2 + 0.5);
+      for (const p of Object.values(PLACE)) assert.ok(Math.hypot(x - p.x, z - p.z) > 1.5);
+      if (mode === 'mid') for (const [a, b] of CROWD[part].slice(0, n)) {
+        assert.ok(Math.hypot(x - a, z - b) > 1.3, `${part} 응원 자리와 겹침`);
+      }
+    }
+  }
+  placeGuest(visitor, { guest: false, mode: 'after' });
+  assert.equal(g.visible, false);
+  assert.equal(sh.visible, false);
 });
 
 test('운동 전에는 아무도 자리를 옮기지 않는다', () => {

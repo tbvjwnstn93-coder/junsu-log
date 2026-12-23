@@ -8,7 +8,7 @@ import { asDay, runMeta, runOf, sessions } from '../lib/sessions.js';
 import { num } from '../lib/units.js';
 import { matches, rankExercises } from '../lib/search.js';
 import * as A from './actions.js';
-import { closeAll, closeSheet, date, goDay, openSheet, say, sheets, tab, today } from './state.js';
+import { closeAll, closeSheet, date, goDay, openSheet, say, sheets, tab, today, user } from './state.js';
 import { Icon } from './icons.js';
 import { Chip, ChipRow, Field, Sheet, Sticker, SureButton, cx } from './bits.js';
 import { ExerciseSheet, PickerSheet } from './picker.js';
@@ -22,7 +22,11 @@ import { ImportSheet, GoalsSheet, GymsSheet, CatalogSheet } from './more.js';
 import { SignSheet } from './gym-tab.js';
 
 const VIEWS = { picker: PickerSheet, exercise: ExerciseSheet, load: LoadSheet, item: ItemSheet, history: HistorySheet, gym: GymSheet, jump: JumpSheet, summary: SummarySheet, memo: MemoSheet, merge: MergeSheet, routine: RoutineSheet, import: ImportSheet, goals: GoalsSheet, gyms: GymsSheet, catalog: CatalogSheet, sign: SignSheet, friend: FriendSheet, cardio: CardioSheet };
-export const Sheets = () => sheets.value.map(s => html`<${VIEWS[s.view]} key=${s.id} ...${s.props} />`);
+export const Sheets = () => sheets.value.map(s => {
+  // 다른 계정이나 연결에 이전 초대 번호, 별명, 수락 화면을 넘기지 않는다.
+  const key = s.view === 'friend' ? JSON.stringify([s.id, user.value?.uid, settings.value.friend?.code]) : s.id;
+  return html`<${VIEWS[s.view]} key=${key} ...${s.props} />`;
+});
 
 const dayItem = k => days.value[date.value]?.items.find(it => it.k === k);
 

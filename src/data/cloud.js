@@ -46,6 +46,7 @@ export async function signOut() {
 
 export function disconnect() {
   session++;
+  status.value = { ...status.value, friendReady: false };
   for (const stop of stops) stop();
   stops = [];
 }
@@ -106,7 +107,17 @@ export async function connect(user) {
 
 export function listen(fb, db, uid) {
   const backend = makeBackend(fb, db, uid), active = session;
-  const fail = e => { if (active === session) status.value = { ...status.value, ready: true, error: e?.code ?? String(e) }; };
+  // 기록을 먼저 받아도 종목과 연결 설정이 캐시라면 기존 소식을 지워서는 안 된다.
+  const confirmed = new Set();
+  const mark = (key, meta) => {
+    if (!meta.fromCache && !meta.hasPendingWrites) confirmed.add(key); else confirmed.delete(key);
+    return confirmed.size === 3;
+  };
+  const fail = e => {
+    if (active !== session) return;
+    confirmed.clear();
+    status.value = { ...status.value, ready: true, friendReady: false, error: e?.code ?? String(e) };
+  };
   let first = true;
   stops.push(fb.onSnapshot(fb.collection(db, 'users', uid, 'days'), { includeMetadataChanges: true }, snap => {
     if (active !== session) return;
@@ -120,13 +131,17 @@ export function listen(fb, db, uid) {
         .map(c => ({ date: c.doc.id, day: c.type === 'removed' ? null : c.doc.data() }));
     if (changes.length || full) receiveDays(changes, { full, authoritative });
     first = !authoritative;
-    status.value = { ...status.value, ready: true, online: !fromCache, queued: hasPendingWrites, error: null };
+    status.value = { ...status.value, ready: true, friendReady: mark('days', snap.metadata), online: !fromCache, queued: hasPendingWrites, error: null };
   }, fail));
   for (const name of ['catalog', 'routines', 'settings']) {
-    stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), snap => {
-      if (active !== session || (!snap.exists() && snap.metadata.fromCache)) return;
-      const data = snap.data() ?? {};
-      receiveMeta(name, name === 'settings' ? data : data.items);
+    const needed = name !== 'routines';
+    stops.push(fb.onSnapshot(fb.doc(db, 'users', uid, 'meta', name), { includeMetadataChanges: needed }, snap => {
+      if (active !== session) return;
+      if (snap.exists() || !snap.metadata.fromCache) {
+        const data = snap.data() ?? {};
+        receiveMeta(name, name === 'settings' ? data : data.items);
+      }
+      if (needed) status.value = { ...status.value, friendReady: mark(name, snap.metadata) };
     }, fail));
   }
   attachBackend(backend);

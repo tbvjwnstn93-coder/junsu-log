@@ -35,7 +35,14 @@ export function FriendCard() {
   </section>`;
 }
 
-export const friendSub = () => (!link.value ? W.rowSub : !link.value.on ? '초대 번호를 만들어 뒀어요' : view.value ? `${josa(view.value.name, '과', '와')} 이어져 있어요` : '이어져 있어요');
+// 창을 계속 열어 둬도 분이 바뀔 때 만료 시각을 다시 확인한다.
+const activeInvite = l => l && !l.on && l.until > Math.max(Date.now(), W.beat?.value ?? 0);
+export function friendSub() {
+  const l = link.value;
+  if (!l) return W.rowSub;
+  if (!l.on) return activeInvite(l) ? '초대 번호를 만들어 뒀어요' : '초대 번호가 만료됐어요';
+  return view.value ? `${josa(view.value.name, '과', '와')} 이어져 있어요` : '이어져 있어요';
+}
 
 const Seen = () => html`<div class="friend-seen">
   <div><h3>서로 보여요</h3><ul><li>운동한 날짜와 부위</li><li>유산소를 했는지</li><li>보낸 떡과 당근</li><li>여기서 정한 별명</li></ul></div>
@@ -47,7 +54,7 @@ const WHY = {
   offline: '인터넷 연결을 확인하고 다시 눌러 주세요.', unavailable: '인터넷 연결을 확인하고 다시 눌러 주세요.', 'auth/network-request-failed': '인터넷 연결을 확인하고 다시 눌러 주세요.',
   'auth/popup-blocked': '로그인 창이 막혔어요. 브라우저의 팝업 차단을 풀고 다시 눌러 주세요.', 'permission-denied': '게시판이 받아 주지 않았어요. 번호를 이미 썼거나, 게시판 준비가 덜 됐을 수 있어요.',
 };
-const QUIET = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request'];
+const QUIET = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'changed', 'login'];
 
 export function FriendSheet() {
   const [step, setStep] = useState(''), [name, setName] = useState(() => W.nick().slice(0, NICK_MAX)), [text, setText] = useState(''), [host, setHost] = useState(null), [busy, setBusy] = useState(false), [bad, setBad] = useState('');
@@ -55,11 +62,11 @@ export function FriendSheet() {
   const run = fn => async () => {
     if (busy) return;
     setBusy(true); setBad('');
-    try { await fn(); } catch (e) { const c = e?.code ?? ''; if (c === 'login') needLogin.value = true; else if (!QUIET.includes(c)) setBad(WHY[c] ?? `잘 안 됐어요. 잠시 뒤에 다시 눌러 주세요.${c ? ` (${c})` : ''}`); }
+    try { await fn(); } catch (e) { const c = e?.code ?? ''; if (!QUIET.includes(c)) setBad(WHY[c] ?? `잘 안 됐어요. 잠시 뒤에 다시 눌러 주세요.${c ? ` (${c})` : ''}`); }
     setBusy(false);
   };
   const oops = bad && html`<p class="note-box bad" role="alert">${bad}</p>`;
-  const NameField = html`<${Field} label="친구에게 보일 내 별명"><input value=${name} maxlength=${NICK_MAX} onInput=${e => setName(e.currentTarget.value)} /><//>`;
+  const NameField = html`<${Field} label="친구에게 보일 내 별명"><input value=${name} disabled=${busy} maxlength=${NICK_MAX} onInput=${e => setName(e.currentTarget.value)} /><//>`;
 
   if (needLogin.value) return html`<${Sheet} title="친구와 잇기" sub=${W.loginWhy} foot=${html`<button class="btn primary wide" disabled=${busy} onClick=${run(login)}>Google로 로그인</button>`}>
     <div class="friend-pair"><${Pic} name=${W.picMe} size=${96} /><${Pic} name=${W.pic} size=${96} /></div>${oops}<//>`;
@@ -69,11 +76,11 @@ export function FriendSheet() {
     ${board.value?.error && html`<p class="note-box">지금은 소식을 못 불러왔어요. 내 기록은 그대로 저장되고 있어요.</p>`}
     <p class="quiet">운동을 마치면 소식이 가고, 앱을 열 때 서로의 소식이 보여요. 떡과 당근은 하루에 한 번씩 보낼 수 있어요.</p>
     <${Seen} />
-    <${SureButton} ask="한 번 더 누르면 끊어요" onSure=${run(leave)}>${busy ? '끊는 중' : '연결 끊기'}<//>
+    ${oops}<${SureButton} ask="한 번 더 누르면 끊어요" onSure=${run(leave)}>${busy ? '끊는 중' : '연결 끊기'}<//>
     <p class="quiet">끊으면 게시판의 소식이 모두 지워져요. 두 사람의 운동 기록은 그대로예요.</p>
   <//>`;
 
-  if (l && l.until > Date.now()) {
+  if (activeInvite(l)) {
     const msg = `${W.inviteText}\n초대 번호 ${showCode(l.code)}\n하루 안에 한 번만 쓸 수 있어요.`;
     const copy = async () => { try { await navigator.clipboard.writeText(msg); say('복사했어요. 친구에게 보내 주세요.'); } catch { say('복사하지 못했어요. 번호를 직접 알려 주세요.'); } };
     const share = async () => { try { await navigator.share({ text: msg }); } catch (e) { if (e?.name !== 'AbortError') copy(); } };
@@ -81,7 +88,7 @@ export function FriendSheet() {
       <output class="friend-code" aria-label=${`초대 번호 ${[...l.code].join(' ')}`}>${showCode(l.code)}</output>
       <p class="quiet">하루 안에 한 번만 쓸 수 있어요. 친구가 수락하면 이 화면이 저절로 바뀌어요.</p>
       ${navigator.share && html`<button class="btn wide" onClick=${copy}><${Icon} name="copy" size=${20} /> 번호 복사</button>`}
-      <${SureButton} ask="한 번 더 누르면 취소해요" onSure=${cancel}>초대 취소<//>
+      ${oops}<${SureButton} ask="한 번 더 누르면 취소해요" onSure=${run(cancel)}>${busy ? '취소하는 중' : '초대 취소'}<//>
     <//>`;
   }
 
@@ -90,10 +97,10 @@ export function FriendSheet() {
 
   if (host) return html`<${Sheet} title=${`${josa(host.name, '이', '가')} 같이 하재요`} sub="수락하면 오늘부터 서로의 운동 소식이 보여요." foot=${html`<button class="btn primary wide" disabled=${!nick || busy} onClick=${run(async () => { await accept(code, host, nick); say(`${josa(host.name, '과', '와')} 이어졌어요`); })}>${busy ? '잇는 중' : '수락하기'}</button>`}>
     <div class="friend-pair"><${Pic} name=${W.pic} size=${96} /></div>${NameField}<${Seen} />${oops}
-    <button class="btn ghost" onClick=${() => { setHost(null); setBad(''); }}>다른 번호 넣기</button><//>`;
+    <button class="btn ghost" disabled=${busy} onClick=${() => { setHost(null); setBad(''); }}>다른 번호 넣기</button><//>`;
 
   if (step === 'enter') return html`<${Sheet} title="초대 번호 넣기" sub="받은 글을 통째로 붙여넣어도 돼요." foot=${html`<button class="btn primary wide" disabled=${!code || busy} onClick=${run(async () => setHost(await peek(code)))}>${busy ? '찾는 중' : '확인'}</button>`}>
-    <input class="friend-code" aria-label="초대 번호" value=${text} placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck=${false} onInput=${e => { const c = readCode(e.currentTarget.value); setText(c ? showCode(c) : e.currentTarget.value); setBad(''); }} />
+    <input class="friend-code" disabled=${busy} aria-label="초대 번호" value=${text} placeholder="ABCD-EFGH" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck=${false} onInput=${e => { const c = readCode(e.currentTarget.value); setText(c ? showCode(c) : e.currentTarget.value); setBad(''); }} />
     ${oops}<//>`;
 
   return html`<${Sheet} title="친구와 잇기" sub="운동을 마치면 친구에게 소식이 가고, 캐릭터가 놀러 가요.">

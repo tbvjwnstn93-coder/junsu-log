@@ -31,6 +31,16 @@ export function updateSsuk(scene, previous, stage) {
   return { id: 'ssuk', g, sh, look: stage.name, seed: 0 };
 }
 
+// 방석 오른편에 서되, 응원하는 회원들이 그쪽으로 오면 등과 하체 기구 사이로 비켜 선다.
+export function placeGuest({ g, sh }, info) {
+  g.visible = sh.visible = !!info.guest;
+  const home = [3.85, 0.5];
+  const crowded = info.mode === 'mid' && CROWD[info.part]?.slice(0, info.members.length).some(([x, z]) => Math.hypot(x - home[0], z - home[1]) < 1.4);
+  const [x, z] = crowded ? [-3.75, -2.42] : home;
+  g.position.set(x, g.position.y, z);
+  sh.position.set(x, 0.02, z);
+}
+
 export async function mountGym(canvas, first, { onTap = () => {}, reduced = false, still = false, now: clockNow } = {}) {
   await Promise.all([document.fonts?.load('20px Tteok', `${first.name ?? ''}가슴등어깨하체둔근이두삼두복근유산소합격0123456789`)].map(p => p?.catch?.(() => {})));
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power', preserveDrawingBuffer: still });
@@ -158,13 +168,13 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   // 놀러 온 친구. 친구가 오늘 운동한 날에만 파일을 받아서 세운다.
   let guest = null, calling = false;
   async function visit() {
-    if (guest) { guest.g.visible = guest.sh.visible = !!info.guest; return; }
+    if (guest) return placeGuest(guest, info);
     if (!info.guest || calling) return;
     calling = true;
     try {
       const m = await import('./gorani.js');
       if (dead || guest) return;
-      const g = m.makeGorani({ muscle: 0.4, tusk: 0.4, towel: true }), sh = shade(1.3, 1.1, 0.3); g.scale.setScalar(1.25); g.position.set(0.95, 0, 3.55); g.rotation.y = 0.62; sh.position.set(0.95, 0.02, 3.55);
+      const g = m.makeGorani({ muscle: 0.4, tusk: 0.4, towel: true }), sh = shade(1.3, 1.1, 0.3); g.scale.setScalar(1.25); g.rotation.y = 0.62;
       guest = { g, sh, hop: 0, blink: m.blink }; scene.add(g, sh); visit(); if (reduced || still) { stay(0.001); draw(); }
     } catch { /* 못 받으면 카드로만 알린다 */ } finally { calling = false; }
   }
@@ -199,8 +209,11 @@ export async function mountGym(canvas, first, { onTap = () => {}, reduced = fals
   };
   function find(nx, ny) {
     p2.set(nx, ny); aim(); ray.setFromCamera(p2, cam);
-    if (guest?.g.visible && hitBox(pt.set(guest.g.position.x, 0, guest.g.position.z), 1, 1.5, 1) != null) return { kind: 'guest', id: 'guest', m: guest, top: 1.5, at: pt.clone() };
     let best = null; const see = (d, hit) => { if (d != null && (!best || d < best.d)) best = { d, ...hit }; };
+    if (guest?.g.visible) {
+      pt.copy(guest.g.position); pt.y += 0.1;
+      see(hitBox(pt, 0.75, 1.25, 0.75), { kind: 'guest', id: 'guest', m: guest, top: 1.25, at: pt.clone() });
+    }
     for (const m of [...members.values(), ssuk]) {
       if (m.g.userData.balls) { m.g.userData.balls.forEach(b => { b.getWorldPosition(pt); see(hitBox(pt, 0.6, 0.6, 0.6), { kind: 'member', id: m.id, m, top: 0.65, at: pt.clone() }); }); continue; }
       m.g.updateWorldMatrix(true, false); const h = m.g.userData.h; pt.set(0, h / 2, 0).applyMatrix4(m.g.matrixWorld); const s = m.g.scale.x, r = 1.0 * s; pt.y -= r * 0.5;

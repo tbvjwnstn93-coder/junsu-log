@@ -108,8 +108,8 @@ test('부분 캐시를 삭제로 판단하지 않고, 종료된 계정의 리스
   S.restore({ days: { [date]: day } });
   let emit;
   const sdk = {
-    doc() {}, collection() {},
-    onSnapshot(ref, opts, cb) { if (opts?.includeMetadataChanges) emit = cb; return () => {}; },
+    doc() {}, collection() { return 'days'; },
+    onSnapshot(ref, opts, cb) { if (ref === 'days' && opts?.includeMetadataChanges) emit = cb; return () => {}; },
   };
   listen(sdk, {}, 'fake');
   const event = (fromCache, hasPendingWrites = false) => ({

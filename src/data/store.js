@@ -23,7 +23,7 @@ export const catalog = signal({});
 export const routines = signal({});
 export const saved = signal({});                      // 사용자가 바꾼 설정만
 export const settings = computed(() => ({ ...DEFAULT_SETTINGS, ...saved.value }));
-export const status = signal({ ready: false, online: true, queued: false, pending: 0, error: null });
+export const status = signal({ ready: false, friendReady: false, online: true, queued: false, pending: 0, error: null });
 
 export const history = computed(() => buildHistory(days.value, catalog.value));
 export const records = computed(() => allRecords(days.value, catalog.value));
@@ -299,5 +299,5 @@ export function resetStore() {
   for (const job of dirty.values()) clearTimeout(job.timer);
   dirty.clear(); passed.clear();
   for (const k of Object.keys(waiting)) delete waiting[k];
-  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, online: true, queued: false, pending: 0, error: null }; });
+  batch(() => { days.value = {}; catalog.value = {}; routines.value = {}; saved.value = {}; conflicts.value = {}; status.value = { ready: false, friendReady: false, online: true, queued: false, pending: 0, error: null }; });
 }

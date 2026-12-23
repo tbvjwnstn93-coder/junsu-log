@@ -4,7 +4,9 @@ import { hasWorkout, isBlank } from './workout.js';
 export const BACKUP_SCHEMA = 'junsu-log.backup.v1';
 
 export function makeBackup({ days, catalog, settings, routines }, now = new Date()) {
-  return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings, routines };
+  // 초대 번호는 복원할 운동 설정에 포함하지 않는다.
+  const { friend, ...prefs } = settings ?? {};
+  return { schema: BACKUP_SCHEMA, exportedAt: now.toISOString(), days, catalog, settings: prefs, routines };
 }
 
 // 백업 파일과 토마토팜 원본 파일을 모두 읽는다.
