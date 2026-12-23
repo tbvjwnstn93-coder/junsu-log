@@ -9,6 +9,6 @@ const q = new URLSearchParams(location.search), n = Number(q.get('n') ?? 169), h
 const info = { stage: STAGES.findLast(s => n >= s.at), members: MEMBERS.filter(m => n >= m.at).map(m => m.id), goods: GOODS.filter(g => n >= g.at).map(g => g.id), sets: q.get('sets') === 'none' ? {} : { 가슴: 13, 등: 20, 어깨: 4, 하체: 22, 둔근: 3, 이두: 6 }, part: q.get('part'), mode: q.get('mode') ?? (q.has('part') ? 'mid' : 'before'), workouts: n, risen: 214, name: q.get('name') ?? '말랑짐', hour, month: Number(q.get('month') ?? 12), ranis: q.get('ranis')?.split(',') ?? [], spots: {}, guest: q.has('guest') };
 const d = new Date(); d.setHours(hour, 24);
 window.scene = await mountGym(document.getElementById('c'), info, { still: q.has('still'), now: d.getTime(), onTap: h => { window.hit = h; }, onMoved: (...m) => { window.moved = m; } });
-if (q.has('bare')) scene.bare();   // 떡 없이 빈 체육관(assets/gym-first.webp를 찍을 때)
+if (q.has('bare')) scene.bare();   // 떡 없이 빈 체육관(assets/gym-계절.webp를 찍을 때)
 window.info = info; window.ready = true;
 </script>

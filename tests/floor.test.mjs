@@ -1,15 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BACK, FRONT, covers, floorSpots, isOff, settle } from '../src/lib/floor.js';
+import { NEAR, SIDE, WALL, covers, floorSpots, isInside, settle } from '../src/lib/floor.js';
+import { YARD_BUSY } from '../src/scene/yard.js';
 
-test('라니는 기구와 회원을 비켜 빈 바닥에 서고 서로 겹치지 않는다', () => {
-  const busy = [[0, 0, 1.2, 0.8], [2, 2, 1]];
-  assert.deepEqual(settle([3.9, -3], busy), [3.9, -3]);
-  for (let x = -5; x <= 5; x += 0.5) for (let z = -5; z <= 5; z += 0.5) {
-    const [a, b] = settle([x, z], busy); assert.ok(a >= BACK && a <= FRONT && b >= BACK && b <= FRONT);
-    assert.ok(!(Math.abs(a) < 1.2 && Math.abs(b) < 0.8)); assert.ok(Math.hypot(a - 2, b - 2) >= 1);
+const inYard = ([x, z]) => Math.max(x, z) >= WALL - 0.02 && Math.abs(x - z) / Math.SQRT2 <= SIDE + 0.02 && (x + z) / Math.SQRT2 <= NEAR + 0.02;
+test('라니는 어디에 놓아도 앞마당에 서고, 나무와 눈사람을 비킨다', () => {
+  for (let x = -9; x <= 9; x += 0.75) for (let z = -9; z <= 9; z += 0.75) {
+    const at = settle([x, z], YARD_BUSY); assert.ok(inYard(at), `${x},${z} → ${at}`); assert.equal(isInside(...at), false);
+    for (const [a, b, r] of YARD_BUSY) assert.ok(Math.hypot(at[0] - a, at[1] - b) >= r - 0.02);
   }
-  const s = Object.values(floorSpots(['a', 'b', 'c'], { a: [1, 3.5], b: [1, 3.5], c: 'x' }, busy));
-  for (let i = 0; i < 3; i++) for (let j = 0; j < i; j++) assert.ok(!covers(s[i], s[j]));
-  assert.equal(isOff(-5, 0), false, '벽 쪽으로는 떨어지지 않는다'); assert.equal(isOff(5, 0), true);
+});
+test('다섯 마리가 서로 가리지 않고, 옮겨 둔 라니의 자리를 먼저 지킨다', () => {
+  const ids = ['a', 'b', 'c', 'd', 'e'];
+  for (const moved of [{}, { e: settle([5, -2.4], YARD_BUSY) }, { a: 'x', b: [6, -1], c: [6, -1] }]) {
+    const s = floorSpots(ids, moved, YARD_BUSY), v = ids.map(id => s[id]);
+    for (let i = 0; i < 5; i++) { assert.ok(inYard(v[i])); for (let j = 0; j < i; j++) assert.ok(!covers(v[i], v[j]), `${ids[i]} ${ids[j]}`); }
+    if (moved.e) assert.deepEqual(s.e, moved.e);
+  }
 });

@@ -1,5 +1,7 @@
 import { T, V, shade } from './kit.js';
 import { makeFolk } from './folk.js';
+import { YARD_BUSY, buildYard, seasonOf } from './yard.js';
+import { YARD } from '../lib/floor.js';
 import { HALF, SIZE, buildRoom, lightFor } from './room.js';
 import { PARTS, assist, buildLabels, buildStacks, buildStation, restPose } from './stations.js';
 import { buildShelf, buildTree, makeGoods } from './goods.js';
@@ -62,7 +64,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
 
   let dead = false, info = first, light = lightFor(first.hour), t = 0;
   const goods = new Map(), members = new Map(), extras = [];
-  let ssuk = null, shelf = null, tree = null, sign = null;
+  let yard = null, ssuk = null, shelf = null, tree = null, sign = null;
   const live = { lamp: 0 };
   const crew = makeFolk({ scene, cam, under: (x, y) => under(x, y), onTap: h => onTap(h), onMoved: (id, spot) => onMoved(id, spot), draw: () => draw(), wake: () => wake(), goHome: () => goHome(), gone: () => dead, reduced, still });
   const TINT = { dawn: '#fff1e2', dusk: '#ffe9d6', night: '#ffe6cf' };
@@ -72,6 +74,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
     hemi.color.set(light.sky); hemi.groundColor.set(light.ground); hemi.intensity = light.hemi; key.color.set(light.key); key.intensity = light.keyI;
     lampA.intensity = light.lamp * 15; lampB.intensity = info.goods.includes('neon') ? light.lamp * 6 : 0;
     room.setTime(clockNow ? new Date(clockNow) : new Date(), light);
+    const season = seasonOf(info.month); if (yard?.season !== season) { if (yard) scene.remove(yard.g); yard = { season, g: buildYard(info.month) }; scene.add(yard.g); }
     labels.paint(info.sets);
     for (const id of info.goods) if (!goods.has(id)) { const it = makeGoods(id, info); if (it) { goods.set(id, { id, ...it }); scene.add(it.group); if (it.hit && !it.hang && !it.center && id !== 'trophy' && id !== 'radio' && id !== 'rug') { const s = shade(it.hit[0] * 1.35, it.hit[2] * 1.35, 0.26); s.position.set(it.group.position.x, 0.008, it.group.position.z); scene.add(s); } } }
     for (const g of goods.values()) g.wear?.(info);
@@ -189,20 +192,11 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
     guest.blink(g, t, 1.9);
   }
 
-  // ── 놀러 온 라니 ── 기구, 쉬는 회원, 손님을 비켜서 빈 바닥에 선다.
-  function invite() {
-    if (!info.ranis?.length && !crew.folk.size) return;
-    const busy = stations.map(s => { const turned = Math.abs(s.place.ry) > 0.1, [w, d, z = 0] = s.place.mat; return [s.place.x + (turned ? z : 0), s.place.z + (turned ? 0 : z), (turned ? d : w) / 2 + 0.25, (turned ? w : d) / 2 + 0.25]; });
-    for (const g of goods.values()) if (g.hit && !g.hang && !g.center && !['rug', 'trophy', 'radio'].includes(g.id)) busy.push([g.group.position.x, g.group.position.z, Math.max(g.hit[0], g.hit[2]) / 2 + 0.35], ...(g.id === 'sauna' ? [[g.group.position.x + 0.7, g.group.position.z + 0.7, 1]] : []));
-    for (const m of [...members.values(), ssuk]) if (m.mode === 'roll') busy.push([1.62, 0.55, 1.15, 2.4]); else if (m.g.parent === scene && m.spot) busy.push([m.spot[0], m.spot[1], 0.95]);
-    if (ssuk.g.parent === scene) for (const k of [0, 0.9]) busy.push([ssuk.spot[0] + k, ssuk.spot[1] + k]);   // 쑥떡이 앞은 가리지 않는다
-    if (tree) busy.push([-HALF + 0.86, -HALF + 0.86, 1.1]);
-    if (guest?.g.visible) busy.push([guest.g.position.x, guest.g.position.z], [guest.g.position.x, guest.g.position.z, 0.95]);
-    crew.gather(info.ranis ?? [], info.spots, busy, TINT[light.name] ?? '#ffffff');
-  }
+  // ── 앞마당과 놀러 온 라니 ──
+  function invite() { if (info.ranis?.length || crew.folk.size) crew.gather(info.ranis ?? [], info.spots, YARD_BUSY, TINT[light.name] ?? '#ffffff'); }
 
   // ── 카메라 ──
-  const HOMEV = V(0, 0.9, 0), look = HOMEV.clone(), lookTo = HOMEV.clone(); let zoom = 1, zoomTo = 1, yaw = 0, yawTo = 0, half = 7, vhalf = 7;
+  const HOMEV = V(0, 0.5, 0), look = HOMEV.clone(), lookTo = HOMEV.clone(); let zoom = 1, zoomTo = 1, yaw = 0, yawTo = 0, half = 7, vhalf = 7;
   const ELEV = 0.66;
   function aim(target = look, z = zoom, y = yaw) {
     const a = Math.PI / 4 + y; cam.position.set(target.x + Math.sin(a) * Math.cos(ELEV) * 30, target.y + Math.sin(ELEV) * 30, target.z + Math.cos(a) * Math.cos(ELEV) * 30); cam.lookAt(target);
@@ -211,7 +205,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
   function fit() {
     const w = canvas.clientWidth || 390, h = canvas.clientHeight || 390;
     renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2)); renderer.setSize(w, h, false);
-    const needW = (SIZE + 0.95) / Math.SQRT2 * 1.0, needH = 5.62; // 화면에 담아야 하는 반쪽 너비와 높이
+    const needW = (SIZE + 0.95) / Math.SQRT2 * 1.0, needH = 6.2; // 화면에 담아야 하는 반쪽 너비와 높이
     half = Math.max(needW, needH * w / h); vhalf = half * h / w;
   }
 
@@ -234,7 +228,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
       m.g.updateWorldMatrix(true, false); const h = m.g.userData.h; pt.set(0, h / 2, 0).applyMatrix4(m.g.matrixWorld); const s = m.g.scale.x, r = 1.0 * s; pt.y -= r * 0.5;
       see(hitBox(pt, r, r, r), { kind: m === ssuk ? 'ssuk' : 'member', id: m.id, m, top: r, at: pt.clone() });
     }
-    const f = crew.near(nx, ny, half, vhalf, zoom); if (f && (!best || best.kind !== 'guest')) return { kind: 'rani', id: f.id, top: 1.35, m: f, at: V(f.at.x, 0, f.at.z) };
+    const f = crew.near(nx, ny, half, vhalf, zoom); if (f && (!best || best.kind !== 'guest')) return { kind: 'rani', id: f.id, top: 1.35, m: f, at: V(f.at.x, YARD, f.at.z) };
     if (best) return best;
     for (const g of goods.values()) { const [w, h, d] = g.hit, o = g.group.position; pt.set(o.x, g.center ? o.y - h / 2 : g.hang ? o.y - h : o.y, o.z); see(hitBox(pt, d, h, w), { kind: 'goods', id: g.id, top: h, at: pt.clone() }); }
     if (best) return best;
@@ -254,7 +248,7 @@ export async function mountGym(canvas, first, { onTap = () => {}, onMoved = () =
   }
   function goHome() { zoomTo = 1; lookTo.copy(HOMEV); homeAt = Infinity; }
 
-  function under(nx, ny) { p2.set(nx, ny); ray.setFromCamera(p2, cam); const { origin: o, direction: d } = ray.ray, k = -o.y / d.y; return V(o.x + d.x * k, 0, o.z + d.z * k); } // 손가락 밑의 바닥
+  function under(nx, ny) { p2.set(nx, ny); ray.setFromCamera(p2, cam); const { origin: o, direction: d } = ray.ray, k = (YARD - o.y) / d.y; return V(o.x + d.x * k, 0, o.z + d.z * k); } // 손가락 밑의 마당
   let down = null;
   const spotOf = e => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2]; };
   const onDown = e => { if (down?.held) return; const hit = crew.folk.size ? find(...spotOf(e)) : null; down = { x: e.clientX, y: e.clientY, yaw: yawTo, moved: false, id: e.pointerId, rani: hit?.kind === 'rani' ? hit.m : null, at: spotOf(e) }; };
