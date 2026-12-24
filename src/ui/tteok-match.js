@@ -21,8 +21,13 @@ export function Bundle({ cakes, picked, onPick }) {
   <ul class="cakes">${cakes.map(c => { const n = picked.indexOf(c.key) + 1, t = tasteOf(c.part); return html`<li key=${c.key}><button class=${cx(n && 'on')} data-tone=${toneOf(c.part)} aria-pressed=${!!n} onClick=${() => onPick(c.key)}><${Cake} part=${c.part} size=${58} /><span><b>${t.name}</b>${t.text}<small>${c.day}, ${c.part} 운동</small></span>${n > 0 && html`<em>${n}</em>`}</button></li>`; })}</ul>`;
 }
 
+// 날마다 찐 떡의 맛 고르기
+export function Tastes({ cakes, onTaste }) {
+  return html`<ul class="tastes">${cakes.map(c => html`<li key=${c.key}><b>${c.day.slice(0, 1)}</b><div role="group" aria-label=${`${c.day} 떡의 맛`}>${c.parts.map(p => html`<button key=${p} data-tone=${toneOf(p)} aria-pressed=${p === c.part} onClick=${() => onTaste(c.date, p)}>${tasteOf(p).name}<small>${p}</small></button>`)}</div></li>`)}</ul>`;
+}
+
 // 레시피 도감. 찾기 전에는 한쪽 맛만 귀띔한다.
 export function Recipes({ found }) {
   return html`<section class="recipes"><header><h2>떡 궁합 도감</h2><p>${MATCHES.length}가지 중 ${found.length}가지</p></header><ul>${MATCHES.map(m => { const ok = found.includes(m.id), [a, b] = m.of; return html`<li key=${m.id} class=${cx(!ok && 'dark')}>
-    <div>${ok ? html`<${Cake} part=${a} b=${b} size=${70} />` : html`<${Cake} dark size=${70} />`}</div><b>${ok ? m.name : '???'}</b><small>${ok ? `${tasteOf(a).name} + ${tasteOf(b).name}` : `${tasteOf(a).name} + ?`}</small>${ok && html`<small class="what">${m.text}</small>`}</li>`; })}</ul></section>`;
+    <div>${ok ? html`<${Cake} part=${a} b=${b} size=${70} />` : html`<${Cake} dark size=${70} />`}</div><b>${ok ? m.name : '아직 몰라요'}</b><small>${ok ? `${tasteOf(a).name} + ${tasteOf(b).name}` : `${tasteOf(a).name} + ?`}</small>${ok && html`<small class="what">${m.text}</small>`}</li>`; })}</ul></section>`;
 }

@@ -1,6 +1,7 @@
 import { counts, countsStrength, isDone, isTimedSet as isTimeSet } from './workout.js';
 import { addDays, isDateKey, todayKey, weekStart } from './dates.js';
 import { PRIZE, validTrip, winDates } from './trip-save.js';
+import { FIND, findDates, validTteok } from './tteok.js';
 import { didPairWorkout, newClaims, pairCount, pairWeek, validClaim } from './pair.js';
 
 // 라니 뽑기. 돈은 들지 않고, 뽑기권은 그날 실제로 한 것을 적어야 받는다. 누르기만 해서 받는 길은 없다.
@@ -171,7 +172,7 @@ const validPull = p => !!rani(p?.id) && (p.at === undefined || isDateKey(p.at)) 
 const validGift = ({ gift, sample }) => gift === undefined || (Number.isSafeInteger(gift) && (gift >= 0 || sample != null));
 export function validGameSettings(settings) {
   return !!settings && typeof settings === 'object' && !Array.isArray(settings) && !readGame(settings).damaged
-    && Object.entries(settings).every(([k, v]) => (k.startsWith('pair_') ? validClaim(k, v) : !/^trip_[db]_/.test(k) || validTrip(k, v)));
+    && Object.entries(settings).every(([k, v]) => (k.startsWith('pair_') ? validClaim(k, v) : /^trip_[db]_/.test(k) ? validTrip(k, v) : !/^tteok_[dm]_/.test(k) || validTteok(k, v)));
 }
 // 예전 도감과 잔액은 복구용으로만 읽는다. 원본과 백업을 덮어쓰지 않는다.
 export function readArchive(settings) {
@@ -239,7 +240,8 @@ export function readGame(settings) {
     }
     if (!slots.has(number)) slots.set(number, p);
   }
-  const pulls = [], after = new Map(), balances = new Map(), wins = winDates(settings); // 원정 보스를 이기고 받은 도토리
+  const pulls = [], after = new Map(), balances = new Map(), wins = winDates(settings), finds = findDates(settings); // 원정 보스를 이기고, 새 떡 궁합을 찾고 받은 도토리
+  const bonus = at => PRIZE * wins.filter(d => d <= at).length + FIND * finds.filter(d => d <= at).length;
   let numbered = 0, exchanged = 0, nuts = 0;
   for (const [i, p] of tickets) {
     if (++numbered !== i) damaged = true;
@@ -247,7 +249,7 @@ export function readGame(settings) {
     balances.set(i, nuts);
   }
   for (const [i, p] of swaps) {
-    if (++exchanged !== i || !(balances.get(p.after) + PRIZE * wins.filter(d => d <= p.at).length >= i * COST)) { damaged = true; continue; }
+    if (++exchanged !== i || !(balances.get(p.after) + bonus(p.at) >= i * COST)) { damaged = true; continue; }
     if (!after.has(p.after)) after.set(p.after, []);
     after.get(p.after).push(p);
     nuts -= COST;
@@ -256,7 +258,7 @@ export function readGame(settings) {
     if (p.id) pulls.push(p);
     pulls.push(...(after.get(i) ?? []));
   }
-  nuts += PRIZE * wins.length;
+  nuts += PRIZE * wins.length + FIND * finds.length;
   const pair = Object.fromEntries(Object.entries(archive.pair ?? {}).filter(([k]) => isSeasonClaim(k, settings)));
   const lead = pulls.some(p => p.id === settings.acornLead) ? settings.acornLead : null;
   return { pulls, lead, numbered, exchanged, nuts, ...(Object.keys(pair).length && { pair }), ...(damaged && { damaged: true }) };

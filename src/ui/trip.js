@@ -9,7 +9,8 @@ import { buzz, closeSheet, demo, openSheet, say, today, user } from './state.js'
 import { Icon } from './icons.js';
 import { Sheet, cx } from './bits.js';
 import { CARD_WORDS, PALS_TEXT, known, leadName, leadPic, palName, palPic } from './trip-words.js';
-import { MATCHES, tasteOf } from '../lib/tteok.js';
+import { BOSS_UP, FIND, MATCHES, PACK, cakeOn, findPatch, foundOf, newFinds, pack, tasteOf, tastePatch } from '../lib/tteok.js';
+import { Bundle, Cake, Recipes, Tastes } from './tteok-match.js';
 import { playMatch, throwCake } from './tteok-fx.js';
 import { CUTIN, Fx, MOVES, cast, skillOf, starOf } from './skill-fx.js';
 
@@ -22,6 +23,10 @@ const card = id => rule(id) && { ...rule(id), ...CARD_WORDS[id] };
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const pic = (id, i = 0) => (id === 'me' ? leadPic : id === 'pal' ? palPic(i) : `assets/stickers/rani-${id}.webp`), foePic = id => `assets/stickers/foe-${id}.webp`;
 const nameOf = (id, i = 0) => (id === 'me' ? leadName() : id === 'pal' ? palName(i) : rani(id).name);
+const partsOn = d => dayMuscles(days.value[d], catalog.value).map(x => x.m).filter(tasteOf).slice(0, 4);
+// 이번 원정에서 찐 떡. 본세트를 다섯 개 한 날마다 하나다.
+const cakesOf = v => v.days.filter(d => ['won', 'lost', 'foe', 'did'].includes(d.state)).map(d => cakeOn(settings.value, d.date, partsOn(d.date))).filter(Boolean).map(c => ({ ...c, key: c.date, day: `${dow(c.date)}요일` }));
+const bossFoe = trip => { const f = foeOf(trip, true); return { ...f, hp: Math.round(f.hp * BOSS_UP) }; };   // 떡을 들고 가는 만큼 단단하다
 const bossOpen = v => v.boss || (demo.value && early.value && v.fights.length > 0 && !v.won);
 
 // ── 밭 아래의 칸 ──────────────────────────────────
@@ -53,25 +58,27 @@ const Team = ({ awake = [] }) => html`<div class="trip-team"><div><img src=${pic
   ${Array.from({ length: TEAM - team.value.length }, (_, i) => html`<div key=${i}><img src=${pic('pal', i + team.value.length)} alt="" />${nameOf('pal', i + team.value.length)}<small>도와주는 회원</small></div>`)}</div>`;
 
 export function TripScreen() {
-  const [scene, setScene] = useState(null), box = useRef(null), v = view.value; // scene: null 길, { kind: 'fight' | 'team' | 'rules' | 'end' }
+  const [scene, setScene] = useState(null), [picked, setPicked] = useState([]), box = useRef(null), v = view.value; // scene: null 길, { kind: 'fight' | 'team' | 'rules' | 'end' }
   useEffect(() => { document.documentElement.classList.add('pulling'); box.current?.focus({ preventScroll: true }); const key = e => { if (e.key === 'Escape') closeSheet(); }; document.addEventListener('keydown', key); return () => { document.documentElement.classList.remove('pulling'); document.removeEventListener('keydown', key); }; }, []);
   useEffect(() => { box.current?.scrollTo(0, 0); }, [scene?.kind, v.choose?.date]);
   const start = boss => {
     if (!known() || !user.value?.uid) { say('기록을 다 불러온 다음에 갈 수 있어요'); return; }
-    const trip = boss ? ready(v.full) : v.trip, foe = foeOf(trip, boss), awake = boss ? trip.parts : dayMuscles(days.value[v.pending], catalog.value).map(x => x.m), result = fight(trip, team.value, foe, awake);
+    const trip = boss ? ready(v.full) : v.trip, foe = boss ? bossFoe(trip) : foeOf(trip), cakes = cakesOf(v), items = boss ? pack(picked.map(k => cakes.find(c => c.key === k)?.part).filter(Boolean)) : [], awake = boss ? trip.parts : dayMuscles(days.value[v.pending], catalog.value).map(x => x.m), result = fight(trip, team.value, foe, awake, items), fresh = newFinds(settings.value, result.log);
     // 싸움이 나오는 도중에 앱을 꺼도 결과가 남게 먼저 저장한다. 둘러보기에서 미리 만난 보스는 남기지 않는다.
-    if (!boss) saveSettings(fightPatch(v, result, team.value)); else if (v.boss) saveSettings(bossPatch(v, result, today.value));
-    setScene({ kind: 'fight', boss, trip, foe, result, level: v.level });
+    if (!boss) saveSettings(fightPatch(v, result, team.value)); else if (v.boss) saveSettings({ ...bossPatch(v, result, today.value), ...findPatch(fresh, today.value) });
+    setScene({ kind: 'fight', boss, trip, foe, result, fresh, real: v.boss, level: v.level });
   };
   const body = scene?.kind === 'fight' ? html`<${Fight} key=${scene.foe.name + scene.trip.stops} f=${scene} v=${v} onDone=${() => setScene(scene.boss ? { ...scene, kind: 'end' } : null)} />`
     : scene?.kind === 'team' ? html`<${TeamPick} onDone=${() => setScene(null)} />` : scene?.kind === 'rules' ? html`<${Rules} onDone=${() => setScene(null)} />`
     : scene?.kind === 'end' ? html`<${End} f=${scene} v=${v} onTeam=${() => setScene({ kind: 'team' })} onDone=${() => setScene(null)} />`
-    : v.choose ? html`<${Pick} v=${v} />` : html`<${Road} v=${v} start=${start} go=${kind => setScene({ kind })} />`;
+    : scene?.kind === 'recipes' ? html`<section class="trip-panel first"><${Recipes} found=${foundOf(settings.value)} /><button class="btn primary big wide" onClick=${() => setScene(null)}>길로 돌아가기</button></section>`
+    : v.choose ? html`<${Pick} v=${v} />` : html`<${Road} v=${v} start=${start} go=${kind => setScene({ kind })} picked=${picked} onPick=${k => setPicked(picked.includes(k) ? picked.filter(x => x !== k) : picked.length < PACK ? [...picked, k] : picked)} />`;
   return html`<div class="trip-full" role="dialog" aria-modal="true" aria-label="주간 원정" tabindex="-1" ref=${box}><div class="trip-col">${body}</div></div>`;
 }
 
-function Road({ v, start, go }) {
+function Road({ v, start, go, picked, onPick }) {
   const foe = foeOf(v.trip), here = Math.max(0, v.days.findIndex(d => d.date === (v.pending ?? today.value))), at = AT[v.late && !v.pending ? 6 : here], meet = bossOpen(v);
+  const cakes = cakesOf(v), need = Math.min(PACK, cakes.length) - picked.filter(k => cakes.some(c => c.key === k)).length;
   const parts = v.pending ? dayMuscles(days.value[v.pending], catalog.value).map(x => x.m) : [];
   return html`<section class="trip noon"><${Head} v=${v} title=${v.late ? '지난주 원정' : '주간 원정'} />
     <ol class="trip-trail"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d=${`M${AT.map(p => p.join(' ')).join('L')}`} fill="none" stroke="#a9734a" stroke-width="5" stroke-linejoin="round" stroke-dasharray="1 9" stroke-linecap="round" vector-effect="non-scaling-stroke" /></svg>
@@ -80,12 +87,14 @@ function Road({ v, start, go }) {
       <img class="trip-me" src=${pic('me')} alt="" style=${`left:${at[0]}%;top:${at[1]}%`} /></ol></section>
   <section class="trip-panel"><${Hp} now=${v.trip.hp} max=${v.trip.max} name="체력" />
     ${v.pending ? html`<h2>${v.pending === today.value ? '오늘' : `${shortDate(v.pending)} ${dow(v.pending)}요일`}, '${foe.name}'</h2><p>${foe.says}</p><${Team} awake=${parts} /><button class="btn primary big wide" onClick=${() => start(false)}>싸우기</button>`
-      : meet ? html`<h2>${v.lost ? '다시 싸울 수 있어요' : '이불이 앞을 막았어요'}</h2><p>보스 앞에서는 체력이 가득 차요. 이번 주에 운동한 부위의 라니가 모두 깨어나요.${v.lost ? ' 일요일까지 팀을 바꿔서 도전해요.' : ''}</p><${Team} awake=${v.full.parts} /><button class="btn primary big wide" onClick=${() => start(true)}>보스와 싸우기</button>`
+      : meet ? html`<h2>${v.lost ? '다시 싸울 수 있어요' : '이불이 앞을 막았어요'}</h2><p>보스 앞에서는 체력이 가득 차요. 이번 주에 운동한 부위의 라니가 모두 깨어나요.${v.lost ? ' 일요일까지 팀과 떡을 바꿔서 도전해요.' : ''}</p><${Team} awake=${v.full.parts} />${cakes.length > 0 && html`<h3>보자기에 떡을 싸요</h3><p>누른 순서대로 던져요. 이어 던진 두 맛이 맞으면 궁합이 터져요. 떡의 맛은 아래에서 바꿀 수 있어요.</p><${Bundle} cakes=${cakes} picked=${picked} onPick=${onPick} />`}<button class="btn primary big wide" disabled=${need > 0} onClick=${() => start(true)}>${need > 0 ? `떡을 ${need}개 더 골라요` : '보스와 싸우기'}</button>`
       : v.won ? html`<h2>이번 주 원정을 마쳤어요</h2><p>새 원정은 일요일에 시작해요. 다음은 ${v.level + 1}단계예요.</p><${Team} />`
       : html`<h2>${v.fights.length >= STOPS ? '이번 주 싸움을 다 했어요' : v.fights.length ? '다음 운동 날을 기다려요' : '운동하면 원정이 시작돼요'}</h2><p>${v.fights.length ? '쉬는 날마다 체력이 10씩 차요. 토요일에 보스를 만나요.' : '본세트를 5개 하면 그날의 핑계와 싸울 수 있어요. 한 번도 안 한 주는 그냥 넘어가요.'}</p><${Team} />`}
     <button class="btn wide" onClick=${() => go('team')}>팀 바꾸기</button>
     ${v.late && html`<button class="btn wide" onClick=${() => { skip.value = true; }}>이번 주 원정으로 넘어가기</button>`}
     ${demo.value && !v.pending && !meet && !v.won && v.fights.length > 0 && html`<button class="btn wide" onClick=${() => { early.value = true; }}>둘러보기: 보스 미리 만나기</button>`}
+    ${cakes.length > 0 && !v.won && html`<h3>이번 주에 찐 떡</h3><p>보스에게 던질 떡이에요. 그날 운동한 부위 중에서 맛을 바꿀 수 있어요.</p><${Tastes} cakes=${cakes} onTaste=${(date, part) => { saveSettings(tastePatch(date, part)); buzz(); }} />`}
+    <button class="btn wide" onClick=${() => go('recipes')}>떡 궁합 도감 ${foundOf(settings.value).length} / ${MATCHES.length}</button>
     <${Cards} trip=${v.trip} /><button class="link" onClick=${() => go('rules')}>원정 규칙 보기</button></section>`;
 }
 
@@ -160,14 +169,15 @@ function TeamPick({ onDone }) {
 }
 
 function End({ f, v, onTeam, onDone }) {
-  const win = f.result.win, saved = v.won || v.lost;
+  const win = f.result.win, saved = f.real, burst = [...new Set(f.result.log.filter(e => e.match).map(e => e.match))];
   return html`<section class="trip"><${Head} v=${{ ...v, level: f.level }} title=${win ? '이불 밖으로 나왔어요' : '이불이 이겼어요'} /><div class="trip-ending"><img src=${win ? 'assets/stickers/cheer.webp' : foePic('blanket')} alt="" /></div></section>
-  <section class="trip-panel">${win ? html`<h2>보스를 이겼어요</h2>${saved ? html`<div class="trip-prize"><img src=${foePic('blanket')} alt="" /><span>도토리 ${PRIZE}개를 받았어요<small>다음 원정은 ${nextLevel(f.level, true)}단계예요</small></span></div>` : html`<p>둘러보기라서 결과는 남지 않아요.</p>`}` : html`<h2>보스 체력이 ${f.result.left} 남았어요</h2><p>잃는 것은 없어요. 일요일까지 팀을 바꿔서 다시 싸울 수 있어요.</p><button class="btn wide" onClick=${onTeam}>팀 바꾸기</button>`}
+  <section class="trip-panel">${win ? html`<h2>보스를 이겼어요</h2>${saved ? html`<div class="trip-prize"><img src=${foePic('blanket')} alt="" /><span>도토리 ${PRIZE}개를 받았어요<small>다음 원정은 ${nextLevel(f.level, true)}단계예요</small></span></div>` : html`<p>둘러보기라서 결과는 남지 않아요.</p>`}` : html`<h2>보스 체력이 ${f.result.left} 남았어요</h2><p>잃는 것은 없어요. 일요일까지 팀과 떡을 바꿔서 다시 싸울 수 있어요.</p><button class="btn wide" onClick=${onTeam}>팀 바꾸기</button>`}
+    ${burst.length > 0 && html`<h3>터진 떡 궁합</h3><ul class="found">${burst.map(id => { const m = MATCHES.find(x => x.id === id), fresh = saved && f.fresh.includes(id); return html`<li key=${id}><${Cake} part=${m.of[0]} b=${m.of[1]} size=${60} /><span><b>${m.name}</b>${m.of.map(p => tasteOf(p).name).join(' + ')}${fresh && html`<em>새로 찾았어요, 도토리 ${FIND}개</em>`}</span></li>`; })}</ul>`}
     <button class="btn primary big wide" onClick=${onDone}>길로 돌아가기</button></section>`;
 }
 
 const Rules = ({ onDone }) => html`<section class="trip-panel first"><h2>한 주가 한 판이에요</h2>
-  <ul class="rules"><li>운동한 날(본세트 5개부터)마다 핑계 하나와 싸우고, 이기면 능력 셋 중 하나를 골라요. 하루 한 번, 한 주 ${STOPS}번까지예요.</li><li>그날 운동한 부위를 맡은 라니는 깨어나서 힘이 두 배가 돼요. 무게와 세트 수는 힘이 되지 않아요.</li><li>쉬는 날마다 체력이 ${REST}씩 차요.</li><li>보스는 토요일에 나오고 일요일까지 다시 싸울 수 있어요. 이기면 도토리 ${PRIZE}개를 받아요.</li><li>이기면 한 단계 오르고 지면 한 단계 내려가요. 한 번도 안 한 주는 그대로 넘어가요.</li></ul>
+  <ul class="rules"><li>운동한 날(본세트 5개부터)마다 핑계 하나와 싸우고, 이기면 능력 셋 중 하나를 골라요. 하루 한 번, 한 주 ${STOPS}번까지예요.</li><li>그날 운동한 부위를 맡은 라니는 깨어나서 힘이 두 배가 돼요. 무게와 세트 수는 힘이 되지 않아요.</li><li>쉬는 날마다 체력이 ${REST}씩 차요.</li><li>보스는 토요일에 나오고 일요일까지 다시 싸울 수 있어요. 이기면 도토리 ${PRIZE}개를 받아요.</li><li>운동한 날마다 그날 부위의 맛으로 떡이 하나 나와요. 보스에게 세 개를 순서대로 던지고, 이어 던진 두 맛이 맞으면 떡 궁합이 터져요. 새 궁합을 찾으면 도토리 ${FIND}개를 받아요. 떡은 매주 새로 쪄요.</li><li>이기면 한 단계 오르고 지면 한 단계 내려가요. 한 번도 안 한 주는 그대로 넘어가요.</li></ul>
   <div class="trip-foes">${[...FOES.slice(0, 4), BOSS].map(x => html`<figure key=${x.id}><img src=${foePic(x.id)} alt="" />${x.name}</figure>`)}</div><button class="btn primary big wide" onClick=${onDone}>알겠어요</button></section>`;
 
 // ── 도감에서 기술 보기 ───────────────────────────────

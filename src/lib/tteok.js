@@ -1,3 +1,5 @@
+import { isDateKey } from './dates.js';
+
 // 떡 궁합 (떡짐 전용). 운동을 마치면 그날 한 부위의 맛으로 떡이 하나 나온다. 보스에게 갈 때 세 개를 골라 순서대로 던진다.
 // 무게와 세트 수는 떡의 힘과 상관없다. 이어서 던진 두 맛이 맞으면 궁합이 터지고, 한 번 찾은 궁합은 레시피 도감에 남는다.
 export const PACK = 3;
@@ -39,3 +41,16 @@ export function pack(parts) {
   });
   return out;
 }
+
+// ── 실제 기록과 잇기 ─────────────────────────────
+// 남기는 것은 둘뿐이다. tteok_d_날짜: 직접 고른 맛(부위). 없으면 그날 가장 많이 한 부위. tteok_m_궁합: 처음 찾은 날짜.
+export const FIND = 1;   // 새 궁합을 찾으면 받는 도토리
+// parts: 그날 운동한 부위를 세트가 많은 순서로. 기록을 고쳐서 고른 부위가 없어졌으면 처음 맛으로 돌아간다.
+export const cakeOn = (settings, date, parts) => { const mine = settings[`tteok_d_${date}`]; return parts.length ? { date, parts, part: parts.includes(mine) ? mine : parts[0] } : null; };
+export const tastePatch = (date, part) => ({ [`tteok_d_${date}`]: part });
+export const foundOf = settings => MATCHES.filter(m => isDateKey(settings[`tteok_m_${m.id}`])).map(m => m.id);
+export const findDates = settings => foundOf(settings).map(id => settings[`tteok_m_${id}`]);
+// 싸움에서 실제로 터진 궁합만 센다. 던지기 전에 싸움이 끝난 것은 세지 않는다.
+export const newFinds = (settings, log) => { const had = foundOf(settings); return [...new Set(log.filter(e => e.match).map(e => e.match))].filter(id => !had.includes(id)); };
+export const findPatch = (ids, today) => Object.fromEntries(ids.map(id => [`tteok_m_${id}`, today]));
+export const validTteok = (key, v) => (key.startsWith('tteok_d_') ? isDateKey(key.slice(8)) && !!tasteOf(v) : MATCHES.some(m => key === `tteok_m_${m.id}`) && isDateKey(v));
